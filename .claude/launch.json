@@ -6,6 +6,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
       "port": 8090
+    },
+    {
+      "name": "lieguo-build",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["vite", "preview", "--host", "127.0.0.1", "--port", "8091", "--strictPort"],
+      "port": 8091
     }
   ]
 }
