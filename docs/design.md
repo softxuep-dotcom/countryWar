@@ -10,6 +10,8 @@ npm run dev      # http://127.0.0.1:8090 ；?play=qin 直接开一局秦，?play
 npm run sim      # 无头模拟：玩家位交给 AI，教学关和七国各跑 30 局，看胜率和时长
 ```
 
+线上试玩：<https://softxuep-dotcom.github.io/countryWar/> 。推送到 main 后会自动打包发布（`.github/workflows/pages.yml`），一两分钟后生效。
+
 ## 原则：对齐原作的简单程度（v0.2 做减法）
 
 原作本身并不复杂：只有拖线一个操作，加上两项领土升级、一个核弹大招、换皮肤，再按关卡推进到“征服世界”。
