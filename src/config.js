@@ -1,0 +1,36 @@
+// 全局常量与数值。逻辑层（World/AI）只依赖本文件，不依赖 Phaser，便于 node 无头模拟。
+
+export const W = 720;
+export const H = 1280;
+export const NEUTRAL = 'neutral';
+export const FONT = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif';
+
+// 地图可操作区域（上下是 HUD）
+export const HUD_TOP = 150;
+export const HUD_BOTTOM = 1120;
+
+// 城池类型。prod=每秒产兵，cap=产兵上限（援军可超出上限），def=守军系数（攻方每 def 个兵才抵 1 个守军），
+// gold=每秒金币，bounty=攻下时一次性赏金，value=AI 估值。
+export const CITY_TYPES = {
+  capital: { prod: 1.0, cap: 60, def: 1.5, gold: 0.6, radius: 34, bounty: 40, value: 3.0 },
+  city: { prod: 0.6, cap: 40, def: 1.0, gold: 0.25, radius: 28, bounty: 8, value: 1.2 },
+  pass: { prod: 0.3, cap: 50, def: 1.6, gold: 0.1, radius: 28, bounty: 8, value: 1.0 },
+  granary: { prod: 0.35, cap: 30, def: 1.0, gold: 0.8, radius: 28, bounty: 12, value: 1.5 },
+};
+
+// 城池等级倍率（下标 = 等级）
+export const LEVEL_MULT = [null, { prod: 1, cap: 1 }, { prod: 1.5, cap: 1.5 }, { prod: 2.1, cap: 2 }];
+export const MAX_LEVEL = 3;
+export const UPGRADE_COST = [0, 0, 30, 60]; // 升到第 i 级的花费
+
+export const ARMY_SPEED = 80; // 像素/秒
+export const SEA_SPEED_MULT = 0.55; // 海路减速（目前地图没用到海路）
+export const FALLEN_TROOP_MULT = 0.5; // 灭国后残城兵力保留比例
+
+// 玩家每次出兵派出城中兵力的比例。原型不再给切换按钮，固定一种；用半数还是“全军留 1”等试玩再定。
+export const SEND_RATIO = 0.5;
+
+// 计策只留一个大招：火攻（对应原作核弹的爽点）
+export const SKILLS = {
+  fire: { cost: 35, cooldown: 18, burn: 6, ratio: 0.5 }, // 烧掉目标一半兵力，6 秒不产兵
+};

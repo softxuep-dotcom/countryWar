@@ -1,0 +1,406 @@
+// 纯逻辑世界：城池、道路、行军、遭遇战、经济、火攻、胜负、存档。不依赖 Phaser。
+// 渲染层每帧读取 world 状态，并消费 world.events 做表现。
+
+import {
+  CITY_TYPES, LEVEL_MULT, MAX_LEVEL, UPGRADE_COST, ARMY_SPEED, SEA_SPEED_MULT,
+  FALLEN_TROOP_MULT, SKILLS, NEUTRAL,
+} from '../config.js';
+
+const CLASH_RANGE = 14; // 两支相向部队相距多少像素即交战
+const OVERFLOW_DECAY = 0; // 每秒流失超出上限部分的 2%
+
+export class World {
+  constructor(level) {
+    this.level = level;
+    this.player = level.player;
+    this.time = 0;
+    this.result = null; // 'win' | 'lose'
+    this.events = [];
+    this.stats = { captured: 0, lost: 0, sent: 0 };
+
+    this.factions = new Map();
+    for (const f of level.factions) {
+      const isPlayer = f.id === level.player;
+      this.factions.set(f.id, {
+        id: f.id,
+        name: f.name,
+        short: f.short || f.name,
+        color: f.color,
+        isPlayer,
+        alive: true,
+        gold: isPlayer ? (level.startGold ?? 20) : (level.aiStartGold ?? 10),
+      });
+    }
+
+    this.keyIndex = new Map();
+    this.cities = level.cities.map((c, i) => {
+      if (!CITY_TYPES[c.type]) throw new Error(`unknown city type ${c.type}`);
+      if (c.owner && !this.factions.has(c.owner)) throw new Error(`unknown owner ${c.owner}`);
+      this.keyIndex.set(c.id, i);
+      return {
+        id: i,
+        key: c.id,
+        name: c.name,
+        x: c.x,
+        y: c.y,
+        type: c.type,
+        owner: c.owner || NEUTRAL,
+        troops: c.troops ?? 10,
+        level: 1,
+        burnUntil: -1,
+        radius: CITY_TYPES[c.type].radius,
+      };
+    });
+
+    this.edges = [];
+    this.adj = this.cities.map(() => []);
+    const addEdge = (ka, kb, sea) => {
+      const a = this.keyIndex.get(ka);
+      const b = this.keyIndex.get(kb);
+      if (a === undefined || b === undefined) throw new Error(`bad road ${ka}-${kb}`);
+      if (this.edgeBetween(a, b)) throw new Error(`duplicate road ${ka}-${kb}`);
+      const A = this.cities[a];
+      const B = this.cities[b];
+      const edge = { id: this.edges.length, a, b, sea: !!sea, len: Math.hypot(A.x - B.x, A.y - B.y) };
+      this.edges.push(edge);
+      this.adj[a].push({ to: b, edge });
+      this.adj[b].push({ to: a, edge });
+    };
+    for (const [a, b] of level.roads) addEdge(a, b, false);
+    for (const [a, b] of level.seaRoads || []) addEdge(a, b, true);
+
+    this.armies = [];
+    this.nextArmyId = 1;
+    this.cooldowns = new Map(); // `${owner}:${skill}` -> 可再次使用的时间
+  }
+
+  // ---------- 查询 ----------
+
+  faction(id) { return this.factions.get(id); }
+  city(key) { return this.cities[this.keyIndex.get(key)]; }
+  typeOf(c) { return CITY_TYPES[c.type]; }
+  prodOf(c) { return c.owner === NEUTRAL ? 0 : CITY_TYPES[c.type].prod * LEVEL_MULT[c.level].prod; }
+  capOf(c) { return Math.round(CITY_TYPES[c.type].cap * LEVEL_MULT[c.level].cap); }
+  defOf(c) { return CITY_TYPES[c.type].def; }
+  upgradeCost(c) { return c.level >= MAX_LEVEL ? null : UPGRADE_COST[c.level + 1]; }
+  citiesOf(owner) { return this.cities.filter((c) => c.owner === owner); }
+
+  edgeBetween(a, b) {
+    const n = this.adj[a].find((x) => x.to === b);
+    return n ? n.edge : null;
+  }
+
+  // 没有结盟：不同势力（含中立）之间都可以互相攻击
+  isHostile(a, b) { return a !== b; }
+
+  isFrontline(c) {
+    return this.adj[c.id].some((n) => this.cities[n.to].owner !== c.owner);
+  }
+
+  cooldownLeft(owner, skill) {
+    return Math.max(0, (this.cooldowns.get(`${owner}:${skill}`) ?? 0) - this.time);
+  }
+
+  // 广度优先找路：中途经过的城必须是 owner 自己的，终点任意。
+  findPath(owner, from, to) {
+    if (from === to) return null;
+    const n = this.cities.length;
+    const prev = new Int32Array(n).fill(-1);
+    const seen = new Uint8Array(n);
+    const queue = [from];
+    seen[from] = 1;
+    for (let qi = 0; qi < queue.length; qi++) {
+      const cur = queue[qi];
+      for (const { to: nx } of this.adj[cur]) {
+        if (seen[nx]) continue;
+        seen[nx] = 1;
+        prev[nx] = cur;
+        if (nx === to) {
+          const path = [to];
+          for (let p = cur; p !== -1; p = prev[p]) path.push(p);
+          return path.reverse();
+        }
+        if (this.cities[nx].owner === owner) queue.push(nx);
+      }
+    }
+    return null;
+  }
+
+  travelTime(path) {
+    let t = 0;
+    for (let i = 0; i < path.length - 1; i++) {
+      const e = this.edgeBetween(path[i], path[i + 1]);
+      t += e.len / (ARMY_SPEED * (e.sea ? SEA_SPEED_MULT : 1));
+    }
+    return t;
+  }
+
+  // 能否从 from 向 to 下令；返回路径或 null
+  canOrder(owner, from, to) {
+    const src = this.cities[from];
+    const dst = this.cities[to];
+    if (!src || !dst || from === to || src.owner !== owner) return null;
+    if (dst.owner !== owner && dst.owner !== NEUTRAL && !this.isHostile(owner, dst.owner)) return null;
+    return this.findPath(owner, from, to);
+  }
+
+  incomingHostile(cityId, owner) {
+    let s = 0;
+    for (const a of this.armies) {
+      if (!a.dead && a.target === cityId && a.owner !== owner && this.isHostile(owner, a.owner)) s += a.count;
+    }
+    return s;
+  }
+
+  incomingOwn(cityId, owner) {
+    let s = 0;
+    for (const a of this.armies) if (!a.dead && a.target === cityId && a.owner === owner) s += a.count;
+    return s;
+  }
+
+  armyPos(a) {
+    const from = this.cities[a.path[a.seg]];
+    const to = this.cities[a.path[a.seg + 1]];
+    const k = Math.min(1, a.t / a.edge.len);
+    return { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k };
+  }
+
+  shares() {
+    const counts = new Map();
+    for (const c of this.cities) counts.set(c.owner, (counts.get(c.owner) || 0) + 1);
+    return counts;
+  }
+
+  // ---------- 指令 ----------
+
+  send(owner, path, count) {
+    if (!path || path.length < 2) return null;
+    const src = this.cities[path[0]];
+    if (src.owner !== owner) return null;
+    const n = Math.floor(Math.min(count, src.troops));
+    if (n < 1) return null;
+    src.troops -= n;
+    const army = {
+      id: this.nextArmyId++,
+      owner,
+      count: n,
+      path,
+      seg: 0,
+      t: 0,
+      edge: this.edgeBetween(path[0], path[1]),
+      target: path[path.length - 1],
+      dead: false,
+    };
+    this.armies.push(army);
+    if (owner === this.player) this.stats.sent += n;
+    this.events.push({ type: 'send', owner, from: path[0], to: army.target, count: n });
+    return army;
+  }
+
+  // ratio < 1：按比例出兵；ratio >= 1：全军出动，留 1 兵守城
+  orderRatio(owner, from, to, ratio) {
+    const path = this.canOrder(owner, from, to);
+    if (!path) return null;
+    const src = this.cities[from];
+    const count = ratio >= 1 ? Math.floor(src.troops) - 1 : Math.floor(src.troops * ratio);
+    if (count < 1) return null;
+    return this.send(owner, path, count);
+  }
+
+  upgrade(owner, cityId) {
+    const c = this.cities[cityId];
+    const f = this.factions.get(owner);
+    if (!c || !f || c.owner !== owner) return false;
+    const cost = this.upgradeCost(c);
+    if (cost === null || f.gold < cost) return false;
+    f.gold -= cost;
+    c.level += 1;
+    this.events.push({ type: 'upgrade', city: cityId, owner, level: c.level });
+    return true;
+  }
+
+  castFire(owner, cityId) {
+    const s = SKILLS.fire;
+    const f = this.factions.get(owner);
+    const c = this.cities[cityId];
+    if (!f || !c || c.owner === owner || !this.isHostile(owner, c.owner)) return false;
+    if (this.cooldownLeft(owner, 'fire') > 0 || f.gold < s.cost) return false;
+    f.gold -= s.cost;
+    this.cooldowns.set(`${owner}:fire`, this.time + s.cooldown);
+    const lost = Math.floor(c.troops * s.ratio);
+    c.troops -= lost;
+    c.burnUntil = this.time + s.burn;
+    this.events.push({ type: 'fire', city: cityId, owner, lost });
+    return true;
+  }
+
+  // ---------- 存档 ----------
+
+  // 只存城池归属/兵力/等级、各国存亡/金币和用时；在途部队不存（读档后视为溃散）
+  snapshot() {
+    return {
+      time: Math.round(this.time * 10) / 10,
+      stats: { ...this.stats },
+      cities: this.cities.map((c) => [c.owner, Math.round(c.troops * 10) / 10, c.level]),
+      factions: Object.fromEntries([...this.factions.values()].map((f) => [f.id, [f.alive, Math.floor(f.gold)]])),
+    };
+  }
+
+  restore(snap) {
+    if (!snap || !Array.isArray(snap.cities) || snap.cities.length !== this.cities.length) return false;
+    for (const [owner] of snap.cities) if (owner !== NEUTRAL && !this.factions.has(owner)) return false;
+    snap.cities.forEach(([owner, troops, level], i) => {
+      const c = this.cities[i];
+      c.owner = owner;
+      c.troops = troops;
+      c.level = level;
+      c.burnUntil = -1;
+    });
+    for (const [id, [alive, gold]] of Object.entries(snap.factions || {})) {
+      const f = this.factions.get(id);
+      if (f) { f.alive = alive; f.gold = gold; }
+    }
+    this.time = snap.time || 0;
+    this.stats = { captured: 0, lost: 0, sent: 0, ...snap.stats };
+    this.armies = [];
+    this.events = [];
+    this.cooldowns.clear();
+    this.result = null;
+    return true;
+  }
+
+  // ---------- 推进 ----------
+
+  update(dt) {
+    if (this.result) return;
+    this.time += dt;
+
+    for (const c of this.cities) {
+      if (c.owner === NEUTRAL) continue;
+      const f = this.factions.get(c.owner);
+      f.gold += CITY_TYPES[c.type].gold * dt;
+      const cap = this.capOf(c);
+      // 超出上限的兵（援军堆出来的）缓慢流失，避免无限堆兵导致僵局
+      if (c.troops > cap) c.troops -= (c.troops - cap) * OVERFLOW_DECAY * dt;
+      if (c.burnUntil > this.time) continue;
+      if (c.troops < cap) c.troops = Math.min(cap, c.troops + this.prodOf(c) * dt);
+    }
+
+    for (const a of this.armies) {
+      if (a.dead) continue;
+      a.t += ARMY_SPEED * (a.edge.sea ? SEA_SPEED_MULT : 1) * dt;
+      while (!a.dead && a.t >= a.edge.len) {
+        const node = this.cities[a.path[a.seg + 1]];
+        const isFinal = a.seg + 1 === a.path.length - 1;
+        if (isFinal || (node.owner !== a.owner && this.isHostile(a.owner, node.owner))) {
+          a.dead = true;
+          this.arrive(a, node);
+          break;
+        }
+        a.t -= a.edge.len;
+        a.seg += 1;
+        a.edge = this.edgeBetween(a.path[a.seg], a.path[a.seg + 1]);
+      }
+    }
+
+    this.resolveClashes();
+    this.armies = this.armies.filter((a) => !a.dead);
+
+    this.checkEnd();
+  }
+
+  arrive(a, node) {
+    if (node.owner === a.owner) {
+      node.troops += a.count;
+      this.events.push({ type: 'reinforce', city: node.id, owner: a.owner, count: a.count });
+      return;
+    }
+    const def = this.defOf(node);
+    const defenders = node.troops * def;
+    if (a.count > defenders + 1e-6) {
+      this.capture(node, a.owner, Math.max(1, a.count - defenders));
+    } else {
+      node.troops = Math.max(0, node.troops - a.count / def);
+      this.events.push({ type: 'repelled', city: node.id, owner: a.owner, count: a.count });
+    }
+  }
+
+  capture(city, newOwner, troops) {
+    const old = city.owner;
+    city.owner = newOwner;
+    city.troops = troops;
+    city.level = 1;
+    city.burnUntil = -1;
+    const bounty = CITY_TYPES[city.type].bounty;
+    const nf = this.factions.get(newOwner);
+    if (nf) nf.gold += bounty;
+    if (newOwner === this.player) this.stats.captured++;
+    if (old === this.player) this.stats.lost++;
+    this.events.push({ type: 'capture', city: city.id, from: old, to: newOwner, bounty });
+    if (city.type === 'capital' && old !== NEUTRAL) this.collapse(old, newOwner, city);
+  }
+
+  // 都城陷落即灭国：残余城池变为中立、兵力减半，在途部队溃散
+  collapse(fid, by, capital) {
+    const f = this.factions.get(fid);
+    if (!f || !f.alive) return;
+    f.alive = false;
+    for (const c of this.cities) {
+      if (c.owner !== fid) continue;
+      c.owner = NEUTRAL;
+      c.troops = Math.floor(c.troops * FALLEN_TROOP_MULT);
+      c.level = 1;
+      c.burnUntil = -1;
+    }
+    for (const a of this.armies) if (a.owner === fid) a.dead = true;
+    this.events.push({ type: 'fall', faction: fid, by, city: capital.id });
+  }
+
+  resolveClashes() {
+    const byEdge = new Map();
+    for (const a of this.armies) {
+      if (a.dead) continue;
+      let list = byEdge.get(a.edge.id);
+      if (!list) byEdge.set(a.edge.id, (list = []));
+      list.push(a);
+    }
+    for (const [eid, list] of byEdge) {
+      if (list.length < 2) continue;
+      const e = this.edges[eid];
+      for (let i = 0; i < list.length; i++) {
+        for (let j = i + 1; j < list.length; j++) {
+          const A = list[i];
+          const B = list[j];
+          if (A.dead || B.dead || !this.isHostile(A.owner, B.owner)) continue;
+          const dirA = A.path[A.seg] === e.a ? 1 : -1;
+          const dirB = B.path[B.seg] === e.a ? 1 : -1;
+          if (dirA === dirB) continue;
+          // 以 e.a 为原点的位置；正向部队位置 >= 反向部队位置时相遇
+          const sA = dirA > 0 ? A.t : e.len - A.t;
+          const sB = dirB > 0 ? B.t : e.len - B.t;
+          const fwd = dirA > 0 ? sA : sB;
+          const back = dirA > 0 ? sB : sA;
+          if (fwd + CLASH_RANGE < back) continue;
+          const pos = this.armyPos(A);
+          if (A.count > B.count) { A.count -= B.count; B.dead = true; }
+          else if (B.count > A.count) { B.count -= A.count; A.dead = true; }
+          else { A.dead = true; B.dead = true; }
+          this.events.push({ type: 'clash', x: pos.x, y: pos.y, a: A.owner, b: B.owner });
+        }
+      }
+    }
+  }
+
+  checkEnd() {
+    if (this.result) return;
+    const p = this.factions.get(this.player);
+    if (!p.alive) {
+      this.result = 'lose';
+      this.events.push({ type: 'end', result: 'lose' });
+      return;
+    }
+    for (const f of this.factions.values()) if (!f.isPlayer && f.alive) return;
+    this.result = 'win';
+    this.events.push({ type: 'end', result: 'win' });
+  }
+}
