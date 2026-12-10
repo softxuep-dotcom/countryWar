@@ -72,6 +72,7 @@ export class World {
     this.armies = [];
     this.nextArmyId = 1;
     this.cooldowns = new Map(); // `${owner}:${skill}` -> 可再次使用的时间
+    this.lastFall = new Map(); // 亡国方 -> { capital, cities }，援军复活用
   }
 
   // ---------- 查询 ----------
@@ -219,13 +220,14 @@ export class World {
     return true;
   }
 
-  castFire(owner, cityId) {
+  // free=true：看广告换来的免费火攻（③），不扣金，冷却照算
+  castFire(owner, cityId, free = false) {
     const s = SKILLS.fire;
     const f = this.factions.get(owner);
     const c = this.cities[cityId];
     if (!f || !c || c.owner === owner || !this.isHostile(owner, c.owner)) return false;
-    if (this.cooldownLeft(owner, 'fire') > 0 || f.gold < s.cost) return false;
-    f.gold -= s.cost;
+    if (this.cooldownLeft(owner, 'fire') > 0 || (!free && f.gold < s.cost)) return false;
+    if (!free) f.gold -= s.cost;
     this.cooldowns.set(`${owner}:fire`, this.time + s.cooldown);
     const lost = Math.floor(c.troops * s.ratio);
     c.troops -= lost;
@@ -265,6 +267,7 @@ export class World {
     this.armies = [];
     this.events = [];
     this.cooldowns.clear();
+    this.lastFall.clear();
     this.result = null;
     return true;
   }
@@ -345,15 +348,43 @@ export class World {
     const f = this.factions.get(fid);
     if (!f || !f.alive) return;
     f.alive = false;
+    const lost = [];
     for (const c of this.cities) {
       if (c.owner !== fid) continue;
+      lost.push(c.id);
       c.owner = NEUTRAL;
       c.troops = Math.floor(c.troops * FALLEN_TROOP_MULT);
       c.level = 1;
       c.burnUntil = -1;
     }
     for (const a of this.armies) if (a.owner === fid) a.dead = true;
+    this.lastFall.set(fid, { capital: capital.id, cities: lost });
     this.events.push({ type: 'fall', faction: fid, by, city: capital.id });
+  }
+
+  // ① 援军复活：收复都城（守军 troops），灭国时变成中立、现在仍是中立的残城一并收回；
+  // 正冲着这些城去的敌军就地溃散。只对刚刚亡国的一方有效。
+  revive(fid, troops) {
+    const f = this.factions.get(fid);
+    const fall = this.lastFall.get(fid);
+    if (!f || f.alive || !fall) return false;
+    f.alive = true;
+    const capital = this.cities[fall.capital];
+    capital.owner = fid;
+    capital.troops = troops;
+    capital.level = 1;
+    capital.burnUntil = -1;
+    const back = new Set([capital.id]);
+    for (const id of fall.cities) {
+      const c = this.cities[id];
+      if (c.owner === NEUTRAL) { c.owner = fid; back.add(id); }
+    }
+    for (const a of this.armies) if (a.owner !== fid && back.has(a.target)) a.dead = true;
+    this.armies = this.armies.filter((a) => !a.dead);
+    this.lastFall.delete(fid);
+    this.result = null;
+    this.events.push({ type: 'revive', faction: fid, city: capital.id, cities: [...back] });
+    return true;
   }
 
   resolveClashes() {

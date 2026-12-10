@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>《列国》全部页面草图 v0.4</title>
+<style>
+:root{--ink:#2f2a25;--line:#3d362f;--paper:#fbf8f1;--fill:#ebe4d6;--fill2:#d9d0bf;--muted:#8b8073;--accent:#b5452c;--gold:#c9962a;--hud:#4a4239;--green:#2e7d32}
+*{box-sizing:border-box}
+body{margin:0;background:#e4ddd0;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;color:var(--ink)}
+header.top,section{max-width:1640px;margin:0 auto;padding:12px 32px 20px}
+header.top{padding-top:28px}
+h1{margin:0 0 6px;font-size:28px}
+.sub{color:var(--muted);font-size:14px;line-height:1.8}
+h2{font-size:20px;margin:18px 0 16px;padding-left:10px;border-left:5px solid var(--accent)}
+.grid{display:flex;flex-wrap:wrap;gap:36px 30px}
+.card{width:360px}
+.card h3{margin:0 0 8px;font-size:15px}
+.card h3 b{display:inline-block;background:var(--ink);color:#fff;border-radius:4px;padding:1px 6px;margin-right:6px;font-size:12px}
+.phone{position:relative;width:360px;height:640px;background:var(--paper);border:2px solid var(--line);border-radius:20px;overflow:hidden;box-shadow:0 6px 18px rgba(0,0,0,.15)}
+.notes{margin:10px 0 0;padding-left:20px;font-size:12.5px;line-height:1.65;color:#4a4239}
+.notes li::marker{color:var(--accent);font-weight:bold}
+.a{position:absolute}
+.t{position:absolute;white-space:nowrap}
+.ctr{left:0;right:0;text-align:center}
+.btn{position:absolute;border:2px solid var(--line);border-radius:10px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:bold;font-size:14px;line-height:1.2;text-align:center}
+.btn small{font-weight:normal;font-size:10.5px;color:var(--muted);margin-top:3px}
+.btn.pri{background:var(--accent);border-color:#7a2a18;color:#fff}
+.btn.pri small{color:#f6d9cf}
+.btn.ad{background:#fff4e0;border-color:var(--gold);color:#8a5a00}
+.btn.lock{background:var(--fill);border-style:dashed;color:var(--muted)}
+.btn.sm{font-size:12px;border-radius:8px}
+.btn.on{background:var(--ink);color:#fff}
+.box{position:absolute;border:2px solid var(--line);border-radius:10px;background:#fff}
+.ball{position:absolute;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 2px var(--line);color:#fff;font-weight:bold;display:flex;align-items:center;justify-content:center}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:-1px;margin:0 2px 0 4px}
+.coin{display:inline-block;width:14px;height:14px;border-radius:50%;background:var(--gold);border:2px solid #7a5a0a;vertical-align:-2px;margin-right:4px}
+.n{position:absolute;width:19px;height:19px;border-radius:50%;background:var(--accent);color:#fff;font-size:11px;font-weight:bold;display:flex;align-items:center;justify-content:center;z-index:80;box-shadow:0 0 0 2px #fff}
+.cap{position:absolute;top:8px;right:8px;width:80px;height:26px;border:1.5px dashed #9a8f80;border-radius:14px;display:flex;align-items:center;justify-content:space-around;font-size:10px;color:#9a8f80;z-index:60;background:rgba(255,255,255,.6)}
+.hud{position:absolute;left:0;right:0;background:var(--hud);color:#f4ead2}
+.dim{position:absolute;inset:0;background:rgba(20,15,10,.55);z-index:20}
+.modal{position:absolute;left:34px;right:34px;background:var(--paper);border:3px solid var(--gold);border-radius:14px;z-index:30}
+.modal.red{border-color:#8b1a1a}
+.modal.plain{border-color:#8b6a3e}
+.tag{display:inline-block;font-size:10px;padding:1px 6px;border-radius:8px;background:var(--fill2);color:var(--ink);font-weight:bold;vertical-align:2px;margin-left:4px}
+.tag.red{background:var(--accent);color:#fff}
+.hint{position:absolute;background:#fffbe6;border:2px solid var(--gold);border-radius:10px;padding:5px 9px;font-size:12px;font-weight:bold;z-index:10;white-space:nowrap}
+.pill{position:absolute;border-radius:12px;padding:3px 9px;font-size:11px;font-weight:bold;white-space:nowrap;z-index:10}
+.flow{background:#fff;border:2px solid var(--line);border-radius:12px;padding:16px 20px;font-size:13.5px;line-height:2;overflow-x:auto}
+.flow code{font-family:inherit;white-space:pre}
+.legend{display:flex;flex-wrap:wrap;gap:18px;font-size:13px;color:#4a4239;margin-top:8px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+table.sz{border-collapse:collapse;font-size:13px;background:#fff;margin-top:14px}
+table.sz th,table.sz td{border:1px solid var(--fill2);padding:6px 12px;text-align:left}
+table.sz th{background:var(--fill)}
+body.single{background:#fff}
+body.single header.top,body.single h2{display:none}
+body.single section{padding:12px}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <h1>《列国》全部页面草图 v0.4</h1>
+  <div class="sub">
+    2026-12-10。只定<b>布局和流程</b>，不定美术（美术风格另选，见四套风格稿）。设计分辨率 720×1280，草图按一半大小 360×640 画。<br>
+    本版改动：① 闯关制，从 2 国打到 7 国，玩法一关一关解锁；② 第 3、4 关改为大地图，可拖动、缩放；③ 去掉单独的“新手教学”，第 1 关就是教学。
+  </div>
+  <div class="legend">
+    <span><i class="btn pri" style="position:static;width:34px;height:18px"></i>主按钮</span>
+    <span><i class="btn ad" style="position:static;width:34px;height:18px"></i>看广告</span>
+    <span><i class="btn lock" style="position:static;width:34px;height:18px"></i>未解锁</span>
+    <span><i class="cap" style="position:static;width:50px;height:18px"></i>微信胶囊按钮占位</span>
+    <span><i class="n" style="position:static">1</i>对应图下说明</span>
+  </div>
+</header>
+
+<section>
+  <h2>跳转关系</h2>
+  <div class="flow"><code>启动页 ──首次──▶ 第1关（教学）──胜──▶ 第2关 ──▶ …
+   └──以后──▶ 首页
+
+首页 ─┬─ 继续（有存档）─────────────────────────────▶ 对局
+      ├─ 继续征程 ─▶ 关卡选择 ─▶ 关前确认 ─────────▶ 对局（第1–3关）
+      ├─ 七国争霸（通关第3关后解锁）─▶ 选国 ─▶ 出征确认 ─▶ 对局（第4关）
+      ├─ 府库（皮肤 / 国旗）
+      └─ 设置
+
+对局 ─┬─ 暂停 ─▶ 继续 / 重新开始本关 / 返回首页
+      ├─ 灭国战报（第3、4关）─▶ 继续征战 / 返回首页
+      ├─ 结算·胜 ─▶ 下一关（或去选国 / 换一国再来）/ 分享 / 返回首页
+      └─ 结算·败 ─▶ 援军复活 / 读档 / 重新开始本关 / 返回首页</code></div>
+
+  <h2>关卡与地图尺寸</h2>
+  <div class="grid" style="align-items:flex-end;gap:40px">
+    <div id="sizes"></div>
+  </div>
+  <table class="sz">
+    <tr><th>关</th><th>名字</th><th>国数</th><th>城数</th><th>地图</th><th>操作</th><th>本关新教的东西</th></tr>
+    <tr><td>1</td><td>赵灭中山</td><td>2（赵 vs 中山）</td><td>8</td><td>一屏</td><td>不能拖动</td><td>拖线出兵、攻城、灭都即胜</td></tr>
+    <tr><td>2</td><td>三家分晋</td><td>3（赵 vs 魏、韩）</td><td>12</td><td>一屏</td><td>不能拖动</td><td>点城升级；两个敌人会互相打</td></tr>
+    <tr><td>3</td><td>中原逐鹿</td><td>5（赵 vs 魏、韩、齐、燕）</td><td>约 20</td><td>1.5 倍</td><td>拖动 + 缩放</td><td>火攻；大地图操作；灭国存档</td></tr>
+    <tr><td>4</td><td>七国争霸</td><td>7（自选老家）</td><td>约 36</td><td>2 倍</td><td>拖动 + 缩放</td><td>选国；一统得专属旗</td></tr>
+  </table>
+</section>
+
+<!-- ============================ 局外 ============================ -->
+<section>
+  <h2>一、局外</h2>
+  <div class="grid">
+
+    <!-- 01 启动页 -->
+    <div class="card" id="f01"><h3><b>01</b>启动页</h3>
+      <div class="phone">
+        <div class="t ctr" style="top:170px;font-size:58px;font-weight:900;letter-spacing:8px">列国</div>
+        <div class="t ctr" style="top:252px;font-size:13px;color:var(--muted)">拖线出兵 · 灭都即灭国</div>
+        <div class="box" style="left:70px;top:340px;width:220px;height:12px;border-radius:6px;overflow:hidden"><i style="display:block;width:62%;height:100%;background:var(--gold)"></i></div>
+        <div class="t ctr" style="top:362px;font-size:11px;color:var(--muted)">加载中 62%</div>
+        <div class="a" style="left:30px;right:30px;top:536px;font-size:10px;line-height:1.7;text-align:center;color:var(--muted);border-top:1px solid var(--fill2);padding-top:8px">健康游戏忠告<br>抵制不良游戏，拒绝盗版游戏。注意自我保护，谨防受骗上当。<br>适度游戏益脑，沉迷游戏伤身。合理安排时间，享受健康生活。</div>
+        <div class="n" style="left:274px;top:332px">1</div>
+      </div>
+      <ol class="notes">
+        <li>首次启动：加载完直接开第 1 关，不经过首页；以后启动进首页。</li>
+        <li>适龄提示等评定后再加。</li>
+      </ol>
+    </div>
+
+    <!-- 02 首页 -->
+    <div class="card" id="f02"><h3><b>02</b>首页</h3>
+      <div class="phone">
+        <div class="btn sm" style="left:14px;top:44px;width:66px;height:30px">⚙ 设置</div>
+        <div class="t" style="right:14px;top:50px;font-size:14px;font-weight:bold;color:#8a5a00"><span class="coin"></span>刀币 260</div>
+        <div class="t ctr" style="top:84px;font-size:46px;font-weight:900;letter-spacing:6px">列国</div>
+        <div class="t ctr" style="top:144px;font-size:12px;color:var(--muted)">拖线出兵 · 灭都即灭国</div>
+        <div class="ball" style="left:142px;top:184px;width:76px;height:76px;background:#e67e22;font-size:30px">赵</div>
+        <svg class="a" style="left:206px;top:164px" width="46" height="52"><line x1="3" y1="4" x2="3" y2="52" stroke="#3d362f" stroke-width="2.5"/><path d="M4 6 H42 L31 18 L42 30 H4Z" fill="#e67e22" stroke="#fff" stroke-width="1.5"/><text x="18" y="23" font-size="11" fill="#fff" font-weight="bold" text-anchor="middle">赵</text></svg>
+        <div class="t ctr" style="top:270px;font-size:11px;color:#8a5a00">青铜 · 燕尾旗 · 换装 ›</div>
+
+        <div class="box" style="left:36px;top:298px;width:288px;height:62px"></div>
+        <div class="ball" style="left:48px;top:309px;width:40px;height:40px;background:#e67e22;font-size:16px">赵</div>
+        <div class="t" style="left:100px;top:310px;font-size:14px;font-weight:bold">继续 · 第3关 中原逐鹿</div>
+        <div class="t" style="left:100px;top:333px;font-size:11px;color:var(--muted)">已灭 1/4 国 · 天下 30%</div>
+        <div class="t" style="right:50px;top:316px;font-size:18px;color:var(--accent)">▶</div>
+
+        <div class="btn pri" style="left:36px;top:376px;width:288px;height:68px;font-size:21px">征程<small>关卡选择 · 已过 2/4 关</small></div>
+        <div class="btn lock" style="left:36px;top:456px;width:288px;height:56px;font-size:16px">🔒 七国争霸<small>通关第3关解锁 · 选你老家对应的国</small></div>
+        <div class="btn" style="left:36px;top:524px;width:288px;height:44px">府库 · 皮肤 国旗</div>
+        <div class="t ctr" style="top:606px;font-size:10px;color:var(--muted)">v0.4.0</div>
+
+        <div class="n" style="left:120px;top:190px">1</div>
+        <div class="n" style="left:24px;top:290px">2</div>
+        <div class="n" style="left:24px;top:368px">3</div>
+        <div class="n" style="left:24px;top:448px">4</div>
+      </div>
+      <ol class="notes">
+        <li>形象位：上次所用国的颜色 + 当前皮肤和国旗，点一下进府库。</li>
+        <li>继续卡：有存档时才显示（第 3、4 关灭国时会存档）。</li>
+        <li>主按钮进关卡选择，写已经过了几关。没有存档时，主按钮直接写“开始第 N 关”。</li>
+        <li>七国争霸：通关第 3 关前是锁着的，点了提示解锁条件；解锁后直接进选国。</li>
+        <li>不再单独放“新手教学”：第 1 关就是教学，想重玩去关卡选择。</li>
+      </ol>
+    </div>
+
+    <!-- 03 关卡选择 -->
+    <div class="card" id="f03"><h3><b>03</b>关卡选择（征程）</h3>
+      <div class="phone">
+        <div class="btn sm" style="left:14px;top:44px;width:66px;height:30px">‹ 返回</div>
+        <div class="t ctr" style="top:46px;font-size:18px;font-weight:bold">征程</div>
+        <div class="t" style="right:14px;top:50px;font-size:13px;font-weight:bold;color:#8a5a00"><span class="coin"></span>260</div>
+        <div class="t ctr" style="top:84px;font-size:11px;color:var(--muted)">一关一关解锁 · 最后七国争霸</div>
+
+        <div class="box" style="left:20px;top:108px;width:320px;height:94px"></div>
+        <div class="ball" style="left:32px;top:122px;width:34px;height:34px;background:var(--ink);font-size:15px">1</div>
+        <div class="t" style="left:78px;top:116px;font-size:15px;font-weight:bold">赵灭中山<span class="tag">2国 · 一屏</span></div>
+        <div class="t" style="left:74px;top:140px;font-size:11px"><span class="dot" style="background:#e67e22"></span>赵 vs<span class="dot" style="background:#795548"></span>中山</div>
+        <div class="t" style="left:78px;top:162px;font-size:11px;color:var(--muted)">新玩法：拖线出兵、攻城</div>
+        <div class="t" style="right:34px;top:120px;font-size:12px;font-weight:bold;color:var(--green)">✓ 已通关</div>
+        <div class="t" style="right:34px;top:140px;font-size:10px;color:var(--muted)">最快 1:42</div>
+
+        <div class="box" style="left:20px;top:214px;width:320px;height:94px"></div>
+        <div class="ball" style="left:32px;top:228px;width:34px;height:34px;background:var(--ink);font-size:15px">2</div>
+        <div class="t" style="left:78px;top:222px;font-size:15px;font-weight:bold">三家分晋<span class="tag">3国 · 一屏</span></div>
+        <div class="t" style="left:74px;top:246px;font-size:11px"><span class="dot" style="background:#e67e22"></span>赵 vs<span class="dot" style="background:#8e44ad"></span>魏<span class="dot" style="background:#27ae60"></span>韩</div>
+        <div class="t" style="left:78px;top:268px;font-size:11px;color:var(--muted)">新玩法：点城升级</div>
+        <div class="t" style="right:34px;top:226px;font-size:12px;font-weight:bold;color:var(--green)">✓ 已通关</div>
+        <div class="t" style="right:34px;top:246px;font-size:10px;color:var(--muted)">最快 3:05</div>
+
+        <div class="box" style="left:20px;top:320px;width:320px;height:94px;border:3px solid var(--accent);background:#fff6f2"></div>
+        <div class="ball" style="left:32px;top:334px;width:34px;height:34px;background:var(--accent);font-size:15px">3</div>
+        <div class="t" style="left:78px;top:328px;font-size:15px;font-weight:bold">中原逐鹿<span class="tag">5国 · 大地图</span><span class="tag red">当前</span></div>
+        <div class="t" style="left:74px;top:352px;font-size:11px"><span class="dot" style="background:#e67e22"></span>赵 vs<span class="dot" style="background:#8e44ad"></span>魏<span class="dot" style="background:#27ae60"></span>韩<span class="dot" style="background:#2e86c1"></span>齐<span class="dot" style="background:#16a085"></span>燕</div>
+        <div class="t" style="left:78px;top:374px;font-size:11px;color:var(--muted)">新玩法：火攻、拖动地图</div>
+        <div class="btn pri sm" style="right:32px;top:352px;width:64px;height:32px">开始</div>
+
+        <div class="box" style="left:20px;top:426px;width:320px;height:116px;border-style:dashed;background:var(--fill)"></div>
+        <div class="ball" style="left:32px;top:440px;width:34px;height:34px;background:#9a8f80;font-size:15px">4</div>
+        <div class="t" style="left:78px;top:434px;font-size:15px;font-weight:bold;color:#5a5048">七国争霸<span class="tag">7国 · 大地图</span></div>
+        <div class="t" style="left:74px;top:458px;font-size:11px"><span class="dot" style="background:#34495e"></span><span class="dot" style="background:#c0392b"></span><span class="dot" style="background:#16a085"></span><span class="dot" style="background:#e67e22"></span><span class="dot" style="background:#2e86c1"></span><span class="dot" style="background:#8e44ad"></span><span class="dot" style="background:#27ae60"></span></div>
+        <div class="t" style="left:78px;top:480px;font-size:11px;color:var(--muted)">选你老家对应的国 · 一统该国得专属旗</div>
+        <div class="t" style="left:78px;top:500px;font-size:11px;color:var(--muted)">已一统 0/7 国</div>
+        <div class="t" style="right:34px;top:438px;font-size:12px;font-weight:bold;color:var(--muted)">🔒 通关第3关解锁</div>
+
+        <div class="t ctr" style="top:562px;font-size:10.5px;color:var(--muted)">首次通关 +100 刀币 · 重玩只得灭国刀币</div>
+
+        <div class="n" style="left:10px;top:100px">1</div>
+        <div class="n" style="left:10px;top:312px">2</div>
+        <div class="n" style="left:10px;top:418px">3</div>
+      </div>
+      <ol class="notes">
+        <li>已通关的可以重玩，显示最快用时。</li>
+        <li>当前关高亮。点任意已解锁的卡片，弹出关前确认。</li>
+        <li>第 4 关通关第 3 关前锁着；解锁后点它进选国。</li>
+        <li>不做星级评价，不堆系统。</li>
+      </ol>
+    </div>
+
+    <!-- 04 关前确认 -->
+    <div class="card" id="f04"><h3><b>04</b>关前确认（半屏面板）</h3>
+      <div class="phone">
+        <div class="t ctr" style="top:46px;font-size:18px;font-weight:bold">征程</div>
+        <div class="box" style="left:20px;top:108px;width:320px;height:94px"></div>
+        <div class="box" style="left:20px;top:214px;width:320px;height:94px"></div>
+        <div class="dim"></div>
+        <div class="a" style="left:0;right:0;top:232px;bottom:0;background:var(--paper);border-top:3px solid var(--gold);border-radius:18px 18px 0 0;z-index:30">
+          <div class="a" style="left:150px;top:8px;width:60px;height:5px;border-radius:3px;background:var(--fill2)"></div>
+          <div class="t ctr" style="top:20px;font-size:19px;font-weight:bold">第3关 · 中原逐鹿</div>
+          <div class="box" style="left:20px;top:56px;width:120px;height:104px;overflow:hidden;padding:0" data-mini="l3"></div>
+          <div class="a" style="left:152px;top:56px;font-size:12px;line-height:1.95">
+            你：<span class="dot" style="background:#e67e22"></span>赵<br>
+            对手：<span class="dot" style="background:#8e44ad"></span>魏<span class="dot" style="background:#27ae60"></span>韩<span class="dot" style="background:#2e86c1"></span>齐<span class="dot" style="background:#16a085"></span>燕<br>
+            目标：攻下 4 国都城<br>
+            地图：1.5 倍大，可拖动
+          </div>
+          <div class="a" style="left:20px;top:172px;width:320px;height:52px;border:2px dashed var(--gold);border-radius:10px;background:#fff4e0;padding:6px 10px;font-size:11.5px;line-height:1.6">
+            <b style="color:#8a5a00">新玩法</b>　火攻：烧掉敌城一半兵力<br>
+            　　　　大地图：空地拖动 · 双指缩放
+          </div>
+          <div class="ball" style="left:104px;top:234px;width:30px;height:30px;background:#e67e22;font-size:13px">赵</div>
+          <div class="t" style="left:144px;top:240px;font-size:12px;color:#8a5a00">青铜 · 燕尾旗 · 换装 ›</div>
+          <div class="btn ad" style="left:40px;top:276px;width:280px;height:40px">▶ 看广告：都城 +15 兵</div>
+          <div class="btn pri" style="left:40px;top:330px;width:280px;height:54px;font-size:20px">出征</div>
+          <div class="n" style="left:12px;top:50px">1</div>
+          <div class="n" style="left:12px;top:166px">2</div>
+          <div class="n" style="left:30px;top:270px">3</div>
+        </div>
+      </div>
+      <ol class="notes">
+        <li>缩略地图 + 对手 + 目标，开打前心里有数。</li>
+        <li>本关新教的玩法，一两句话说清。</li>
+        <li>第 1 关不放广告（教学关），第 2 关起才有。</li>
+        <li>第 4 关是先选国再弹这个面板，多显示难度和“会覆盖当前存档”。</li>
+        <li>第 1–3 关玩家固定是赵（待确认）。</li>
+      </ol>
+    </div>
+
+    <!-- 05 选国 -->
+    <div class="card" id="f05"><h3><b>05</b>选国（七国争霸）</h3>
+      <div class="phone" id="pick">
+        <div class="btn sm" style="left:14px;top:44px;width:66px;height:30px">‹ 返回</div>
+        <div class="t ctr" style="top:46px;font-size:18px;font-weight:bold">七国争霸 · 选国</div>
+        <div class="t ctr" style="top:82px;font-size:11px;color:var(--muted)">选你老家对应的国，灭掉其余六国</div>
+        <div class="t ctr" style="top:548px;font-size:11px;color:var(--muted)">老家不在七国之内？挑个顺眼的就行</div>
+        <div class="btn sm" style="left:120px;top:572px;width:120px;height:40px">返回</div>
+        <div class="n" style="left:8px;top:104px">1</div>
+      </div>
+      <ol class="notes">
+        <li>和现在的选国页一样，只是要通关第 3 关才能进。按难度从易到极难排。</li>
+        <li>点卡片弹出“出征确认”（同 04）。</li>
+        <li>一统过的盖“已一统”章，没一统过的写能得哪面专属旗。</li>
+      </ol>
+    </div>
+
+  </div>
+</section>
+
+<!-- ============================ 对局 ============================ -->
+<section>
+  <h2>二、对局</h2>
+  <div class="grid">
+
+    <!-- 06 小图 -->
+    <div class="card" id="f06"><h3><b>06</b>对局 · 小地图（第1、2关）</h3>
+      <div class="phone" data-hud="l1">
+        <div class="a" style="left:0;top:75px" data-map="l1"></div>
+        <div class="hint" style="left:62px;top:86px">👆 按住你的城，拖到相邻的城出兵</div>
+        <div class="n" style="left:334px;top:82px">1</div>
+        <div class="n" style="left:4px;top:566px">2</div>
+        <div class="n" style="left:40px;top:86px">3</div>
+      </div>
+      <ol class="notes">
+        <li>第 1、2 关整张地图一屏放得下，不能拖动缩放，没有额外学习成本。</li>
+        <li>火攻第 3 关才解锁：按钮先灰着，让玩家知道后面还有东西。</li>
+        <li>引导：第 1 关教拖线出兵，第 2 关教点城升级。</li>
+        <li>中山只有 2 座城，攻下灵寿就赢，2 分钟内打完。</li>
+      </ol>
+    </div>
+
+    <!-- 07 大图 -->
+    <div class="card" id="f07"><h3><b>07</b>对局 · 大地图（第3、4关）</h3>
+      <div class="phone" data-hud="l4">
+        <div class="a" style="left:0;top:75px" data-map="l3"></div>
+        <div class="pill" style="left:196px;top:80px;background:#c0392b;color:#fff">▲ 邯郸告急</div>
+        <div class="btn sm" style="left:254px;top:410px;width:46px;height:26px;font-size:11px;z-index:10">全图</div>
+        <div class="btn sm" style="left:304px;top:410px;width:46px;height:26px;font-size:11px;z-index:10">都城</div>
+        <div class="box" style="left:254px;top:440px;width:96px;height:114px;overflow:hidden;z-index:10;padding:0" data-mini="vp"></div>
+        <div class="n" style="left:174px;top:80px">1</div>
+        <div class="n" style="left:232px;top:446px">2</div>
+        <div class="n" style="left:310px;top:150px">3</div>
+        <div class="n" style="left:232px;top:412px">4</div>
+      </div>
+      <ol class="notes">
+        <li>屏幕外有自己的城被打：屏幕边缘出现红色提示，点一下镜头移过去。</li>
+        <li>小地图：显示全图和当前视野（红框），点哪儿就跳到哪儿。</li>
+        <li>拖线出兵时手指靠近屏幕边缘，地图自动卷动，远处的城也能直接拖到。</li>
+        <li>“全图”一键缩到看见整张图；“都城”一键回到自己都城。</li>
+        <li>手势：从自己的城按住拖 = 出兵（不变）；在空地上拖 = 移动地图；双指捏合 = 缩放。</li>
+      </ol>
+    </div>
+
+    <!-- 08 全图 -->
+    <div class="card" id="f08"><h3><b>08</b>对局 · 全图视角</h3>
+      <div class="phone" data-hud="l4">
+        <div class="a" style="left:0;top:75px" data-full="1"></div>
+        <div class="pill" style="left:104px;top:82px;background:var(--ink);color:#fff">全图 · 点任意处放大</div>
+        <div class="n" style="left:82px;top:82px">1</div>
+        <div class="n" style="left:6px;top:150px">2</div>
+      </div>
+      <ol class="notes">
+        <li>点“全图”或双指缩到最小，整张图一屏看完；点任意处放大到那里。</li>
+        <li>城变小，但兵力数字不跟着缩小（字号固定），一眼看清势力分布。</li>
+        <li>全图下也能直接拖线出兵。</li>
+        <li>示意用的是现在的 25 城；第 4 关计划加到约 36 城。</li>
+      </ol>
+    </div>
+
+    <!-- 09 大地图引导 -->
+    <div class="card" id="f09"><h3><b>09</b>大地图操作引导（第3关首次）</h3>
+      <div class="phone" data-hud="l3">
+        <div class="a" style="left:0;top:75px" data-map="l3plain"></div>
+        <div class="dim"></div>
+        <div class="modal" style="top:140px;height:360px">
+          <div class="t ctr" style="top:18px;font-size:22px;font-weight:bold;color:#8a5a00">新玩法 · 大地图</div>
+          <div class="t ctr" style="top:52px;font-size:11px;color:var(--muted)">这一关的地图比屏幕大</div>
+          <div class="box" style="left:18px;top:82px;width:62px;height:52px;display:flex;align-items:center;justify-content:center;font-size:22px">👆<span style="font-size:14px">→●</span></div>
+          <div class="a" style="left:92px;top:88px;font-size:12.5px;line-height:1.5"><b>按住自己的城拖</b><br><span style="color:var(--muted)">出兵，和前两关一样</span></div>
+          <div class="box" style="left:18px;top:146px;width:62px;height:52px;display:flex;align-items:center;justify-content:center;font-size:22px">✋<span style="font-size:14px">↔</span></div>
+          <div class="a" style="left:92px;top:152px;font-size:12.5px;line-height:1.5"><b>在空地上拖</b><br><span style="color:var(--muted)">移动地图</span></div>
+          <div class="box" style="left:18px;top:210px;width:62px;height:52px;display:flex;align-items:center;justify-content:center;font-size:22px">🤏</div>
+          <div class="a" style="left:92px;top:216px;font-size:12.5px;line-height:1.5"><b>双指捏合</b><br><span style="color:var(--muted)">缩放；点“全图”看整张地图</span></div>
+          <div class="btn pri" style="left:32px;top:286px;width:222px;height:48px;font-size:17px">知道了</div>
+        </div>
+        <div class="n" style="left:24px;top:132px">1</div>
+      </div>
+      <ol class="notes">
+        <li>第 3 关第一次进入时弹出，以后不再弹。</li>
+        <li>火攻的引导：第一次攒够 35 金时，火攻按钮闪一下并提示。</li>
+      </ol>
+    </div>
+
+    <!-- 10 城池面板 -->
+    <div class="card" id="f10"><h3><b>10</b>城池面板 · 升级（第2关起）</h3>
+      <div class="phone" data-hud="l2">
+        <div class="a" style="left:0;top:75px" data-map="l2sel"></div>
+        <div class="a" style="left:20px;top:168px;width:320px;height:128px;background:#2f2720;border:2px solid #e0c58a;border-radius:12px;z-index:10">
+          <div class="t" style="left:14px;top:10px;font-size:15px;font-weight:bold;color:#f3e3b5">邯郸 · 都城　Lv1</div>
+          <div class="a" style="left:14px;top:34px;font-size:11px;line-height:1.6;color:#e8d6a8">归属：赵　守军系数 ×1.5<br>产兵 1.0/秒 · 上限 60 · 金 +0.6/秒</div>
+          <div class="btn" style="left:60px;top:74px;width:200px;height:44px;background:#6b4a22;border-color:#ffd54a;color:#fff3d6">升级到 Lv2<small style="color:#e8d6a8">30 金 · 产兵和上限提升</small></div>
+        </div>
+        <div class="hint" style="left:66px;top:306px">👆 点一下自己的城：花金升级</div>
+        <div class="n" style="left:8px;top:160px">1</div>
+      </div>
+      <ol class="notes">
+        <li>第 2 关起开放升级；第 1 关点城只看信息，不能升级。</li>
+        <li>点敌城或中立城：显示攻下大约要多少兵。</li>
+        <li>金不够时按钮变灰。</li>
+      </ol>
+    </div>
+
+    <!-- 11 火攻 -->
+    <div class="card" id="f11"><h3><b>11</b>火攻 · 选目标（第3关起）</h3>
+      <div class="phone" data-hud="l3fire">
+        <div class="a" style="left:0;top:75px" data-map="l3fire"></div>
+        <div class="pill" style="left:70px;top:524px;background:var(--accent);color:#fff;font-size:12px">点选要火攻的敌城（点空白取消）</div>
+        <div class="n" style="left:48px;top:524px">1</div>
+        <div class="n" style="left:286px;top:236px">2</div>
+        <div class="n" style="left:4px;top:566px">3</div>
+      </div>
+      <ol class="notes">
+        <li>点火攻后进入选目标状态，底部横幅提示。</li>
+        <li>目标城烧掉一半兵力，6 秒不产兵。</li>
+        <li>金不够时按钮显示“▶ 免费一次”（看广告，每灭一国限一次）。</li>
+      </ol>
+    </div>
+
+  </div>
+</section>
+
+<!-- ============================ 弹窗 / 结算 ============================ -->
+<section>
+  <h2>三、对局弹窗与结算</h2>
+  <div class="grid">
+
+    <!-- 12 暂停 -->
+    <div class="card" id="f12"><h3><b>12</b>暂停</h3>
+      <div class="phone" data-hud="l2">
+        <div class="a" style="left:0;top:75px" data-map="l2"></div>
+        <div class="dim"></div>
+        <div class="modal plain" style="top:190px;height:262px">
+          <div class="t ctr" style="top:18px;font-size:26px;font-weight:bold">暂停</div>
+          <div class="t ctr" style="top:62px;font-size:11px;color:var(--muted)">返回首页后可以继续，进度停在上次灭国时</div>
+          <div class="btn pri" style="left:32px;top:92px;width:222px;height:44px">继续</div>
+          <div class="btn" style="left:32px;top:146px;width:222px;height:44px">重新开始本关</div>
+          <div class="btn" style="left:32px;top:200px;width:222px;height:44px">返回首页</div>
+        </div>
+        <div class="n" style="left:24px;top:342px">1</div>
+      </div>
+      <ol class="notes">
+        <li>重新开始要二次确认（第 3、4 关会覆盖存档）。</li>
+        <li>做了音乐音效以后，在这里加开关。</li>
+      </ol>
+    </div>
+
+    <!-- 13 灭国战报 -->
+    <div class="card" id="f13"><h3><b>13</b>灭国战报（第3、4关）</h3>
+      <div class="phone" data-hud="l3">
+        <div class="a" style="left:0;top:75px" data-map="l3plain"></div>
+        <div class="dim"></div>
+        <div class="modal" style="top:150px;height:330px">
+          <div class="t ctr" style="top:16px;font-size:36px;font-weight:900;color:var(--accent)">灭 魏！</div>
+          <div class="ball" style="left:118px;top:78px;width:50px;height:50px;background:#8e44ad;font-size:20px;opacity:.55">魏</div>
+          <div class="t" style="left:124px;top:72px;font-size:46px;color:#8b1a1a;font-weight:bold">✕</div>
+          <div class="t ctr" style="top:142px;font-size:13px">已灭 2/4 国 · 天下 48%</div>
+          <div class="t ctr" style="top:166px;font-size:15px;font-weight:bold;color:#8a5a00"><span class="coin"></span>+20 刀币</div>
+          <div class="t ctr" style="top:192px;font-size:11px;color:var(--green)">✓ 已自动存档</div>
+          <div class="btn pri" style="left:32px;top:218px;width:222px;height:44px">继续征战</div>
+          <div class="btn" style="left:32px;top:270px;width:222px;height:40px">返回首页</div>
+        </div>
+        <div class="n" style="left:24px;top:338px">1</div>
+      </div>
+      <ol class="notes">
+        <li>第 3、4 关每灭一国存一次档；第 1、2 关太短，不存档。</li>
+        <li>灭掉最后一国直接进结算，不弹战报。</li>
+      </ol>
+    </div>
+
+    <!-- 14 结算胜 -->
+    <div class="card" id="f14"><h3><b>14</b>结算 · 胜（解锁下一关）</h3>
+      <div class="phone" data-hud="l3">
+        <div class="a" style="left:0;top:75px" data-map="l3plain"></div>
+        <div class="dim"></div>
+        <div class="modal" style="top:64px;height:520px">
+          <div class="t ctr" style="top:16px;font-size:34px;font-weight:900;color:#8a5a00">过关！</div>
+          <div class="t ctr" style="top:62px;font-size:12px;color:var(--muted)">第3关 · 中原逐鹿</div>
+          <div class="box" style="left:20px;top:88px;width:120px;height:56px;text-align:center;padding-top:6px;font-size:11px;color:var(--muted)">用时<br><b style="font-size:17px;color:var(--ink)">4:12</b></div>
+          <div class="box" style="left:146px;top:88px;width:120px;height:56px;text-align:center;padding-top:6px;font-size:11px;color:var(--muted)">本关刀币<br><b style="font-size:17px;color:#8a5a00">+180</b></div>
+          <div class="btn ad" style="left:20px;top:156px;width:246px;height:40px">▶ 看广告 · 刀币翻倍</div>
+          <div class="a" style="left:20px;top:210px;width:246px;height:104px;border:2px solid var(--gold);border-radius:10px;background:#fff6e0;padding:8px 12px">
+            <span class="tag red" style="margin:0">🔓 新解锁</span>
+            <div style="font-size:17px;font-weight:bold;margin-top:6px">七国争霸</div>
+            <div style="font-size:11px;color:#5a4330;line-height:1.5;margin-top:2px">选你老家对应的国<br>一统七国，各得一面专属旗</div>
+          </div>
+          <div class="btn pri" style="left:20px;top:328px;width:246px;height:50px;font-size:17px">去选国</div>
+          <div class="btn" style="left:20px;top:388px;width:246px;height:42px">分享战报</div>
+          <div class="btn" style="left:20px;top:440px;width:246px;height:42px">返回首页</div>
+        </div>
+        <div class="n" style="left:44px;top:268px">1</div>
+        <div class="n" style="left:44px;top:386px">2</div>
+      </div>
+      <ol class="notes">
+        <li>每过一关都弹“新解锁”卡：写下一关的名字和它新教的玩法。</li>
+        <li>第 1、2 关主按钮是“下一关”。第 4 关胜利时标题换成“一统天下”，解锁卡换成新得的专属旗，主按钮换成“换一国再来”。</li>
+        <li>离开时放插屏（前两局不放，两次至少隔 3 分钟）。</li>
+      </ol>
+    </div>
+
+    <!-- 15 结算败 -->
+    <div class="card" id="f15"><h3><b>15</b>结算 · 败</h3>
+      <div class="phone" data-hud="l3">
+        <div class="a" style="left:0;top:75px" data-map="l3plain"></div>
+        <div class="dim"></div>
+        <div class="modal red" style="top:110px;height:420px">
+          <div class="t ctr" style="top:18px;font-size:32px;font-weight:900;color:#8b1a1a">国破家亡</div>
+          <div class="t ctr" style="top:64px;font-size:12px;color:var(--muted)">邯郸失守</div>
+          <div class="t ctr" style="top:94px;font-size:13px">已灭 1/4 国 · 刀币 +20（已保留）</div>
+          <div class="btn ad" style="left:20px;top:130px;width:246px;height:54px;font-size:15px">▶ 援军复活<small style="color:#8a5a00">收复都城，守军 25</small></div>
+          <div class="btn" style="left:20px;top:196px;width:246px;height:44px">读档：回到灭韩之后</div>
+          <div class="btn" style="left:20px;top:250px;width:246px;height:44px">重新开始本关</div>
+          <div class="btn" style="left:20px;top:304px;width:246px;height:44px">返回首页</div>
+        </div>
+        <div class="n" style="left:44px;top:236px">1</div>
+        <div class="n" style="left:44px;top:302px">2</div>
+      </div>
+      <ol class="notes">
+        <li>援军复活：每灭一国恢复一次机会。</li>
+        <li>读档只在第 3、4 关有存档时出现。</li>
+        <li>第 1 关失败只给“再来一次”和“返回首页”，不放广告。</li>
+      </ol>
+    </div>
+
+  </div>
+</section>
+
+<!-- ============================ 府库 / 设置 ============================ -->
+<section>
+  <h2>四、府库与设置</h2>
+  <div class="grid">
+
+    <!-- 16 府库皮肤 -->
+    <div class="card" id="f16"><h3><b>16</b>府库 · 皮肤</h3>
+      <div class="phone" data-shop="skin">
+        <div class="btn pri" style="left:40px;top:574px;width:280px;height:48px;font-size:16px">购买 玉璧 · 200 刀币</div>
+        <div class="n" style="left:8px;top:270px">1</div>
+      </div>
+      <ol class="notes">
+        <li>格子里写状态：装备中 / 已拥有 / 价格 / 看广告进度 / 解锁条件。</li>
+        <li>点格子先试穿（顶部预览跟着变），再决定买不买。</li>
+        <li>皮肤只改外观；球的底色永远是本国颜色。</li>
+      </ol>
+    </div>
+
+    <!-- 17 府库国旗 -->
+    <div class="card" id="f17"><h3><b>17</b>府库 · 国旗</h3>
+      <div class="phone" data-shop="flag">
+        <div class="t" style="left:30px;top:470px;font-size:12px;font-weight:bold">七国专属旗 <span style="font-weight:normal;color:var(--muted)">· 用该国一统才能解锁</span></div>
+        <div class="btn pri" style="left:40px;top:574px;width:280px;height:48px;font-size:16px">装备 燕尾旗</div>
+        <div class="n" style="left:4px;top:468px">1</div>
+      </div>
+      <ol class="notes">
+        <li>专属旗不能用刀币买，只能靠一统该国解锁，给玩家把七国都打一遍的理由。</li>
+        <li>通用旗：刀币买或看广告解锁。</li>
+      </ol>
+    </div>
+
+    <!-- 18 设置 -->
+    <div class="card" id="f18"><h3><b>18</b>设置</h3>
+      <div class="phone">
+        <div class="t ctr" style="top:84px;font-size:46px;font-weight:900;letter-spacing:6px;color:#bbb">列国</div>
+        <div class="dim"></div>
+        <div class="modal plain" style="top:150px;height:350px">
+          <div class="t ctr" style="top:16px;font-size:24px;font-weight:bold">设置</div>
+          <div class="box" style="left:20px;top:64px;width:246px;height:44px"></div>
+          <div class="t" style="left:34px;top:76px;font-size:14px">震动</div>
+          <div class="a" style="left:206px;top:76px;width:44px;height:22px;border-radius:11px;background:var(--green)"><i style="position:absolute;right:2px;top:2px;width:18px;height:18px;border-radius:50%;background:#fff"></i></div>
+          <div class="btn" style="left:20px;top:116px;width:246px;height:40px;justify-content:space-between;flex-direction:row;padding:0 14px;font-weight:normal">用户协议<span>›</span></div>
+          <div class="btn" style="left:20px;top:164px;width:246px;height:40px;justify-content:space-between;flex-direction:row;padding:0 14px;font-weight:normal">隐私政策<span>›</span></div>
+          <div class="btn" style="left:20px;top:212px;width:246px;height:40px;color:#b23a2a;border-color:#b23a2a">清除存档</div>
+          <div class="t ctr" style="top:262px;font-size:10px;color:var(--muted)">v0.4.0</div>
+          <div class="btn pri" style="left:60px;top:284px;width:166px;height:44px">关闭</div>
+        </div>
+      </div>
+      <ol class="notes">
+        <li>和 v0.3 一样。清除存档要二次确认，会连关卡进度一起清掉。</li>
+        <li>网页试玩版另外显示各广告位的点开 / 看完次数。</li>
+      </ol>
+    </div>
+
+  </div>
+</section>
+
+<script>
+const K = { qin:'#34495e', chu:'#c0392b', yan:'#16a085', zhao:'#e67e22', qi:'#2e86c1', wei:'#8e44ad', han:'#27ae60', zs:'#795548', n:'#b3a78c' };
+
+// [id, x, y, owner, troops, name, capital?, opts]
+function city(c) {
+  const [, x, y, o, num, name, cap, opt = {}] = c;
+  const r = cap ? 20 : 16;
+  let s = '';
+  if (opt.sel) s += `<circle cx="${x}" cy="${y}" r="${r + 8}" fill="none" stroke="${opt.sel}" stroke-width="3" ${opt.dash ? 'stroke-dasharray="5 4"' : ''}/>`;
+  s += `<circle cx="${x}" cy="${y}" r="${r}" fill="${K[o]}" stroke="#fff" stroke-width="2.5"/>`;
+  if (cap) s += `<circle cx="${x}" cy="${y}" r="${r + 3.5}" fill="none" stroke="${K[o]}" stroke-width="1.5"/>`;
+  s += `<text x="${x}" y="${y + 4.5}" text-anchor="middle" font-size="${cap ? 13 : 12}" font-weight="bold" fill="#fff">${num}</text>`;
+  if (name) s += `<text x="${x}" y="${y + r + 13}" text-anchor="middle" font-size="10" fill="#3d362f">${name}${cap ? '·都' : ''}</text>`;
+  return s;
+}
+function mapSvg(m, w = 360, h = 485) {
+  const P = Object.fromEntries(m.cities.map((c) => [c[0], c]));
+  const rs = m.roads.map(([a, b]) => `<line x1="${P[a][1]}" y1="${P[a][2]}" x2="${P[b][1]}" y2="${P[b][2]}" stroke="#b5a990" stroke-width="3" stroke-linecap="round"/>`).join('');
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="display:block"><rect width="${w}" height="${h}" fill="#ece3cf"/>${m.pre || ''}${rs}${m.cities.map(city).join('')}${m.post || ''}</svg>`;
+}
+
+const L1 = {
+  cities: [['jy',70,250,'zhao',10,'晋阳'],['hd',120,370,'zhao',38,'邯郸',1],['jx',150,250,'n',14,'井陉'],['br',225,320,'n',12,'柏人'],
+    ['ay',250,425,'n',8,'安阳'],['qy',300,215,'zs',10,'曲阳'],['ls',240,130,'zs',20,'灵寿',1],['dai',100,150,'n',8,'代']],
+  roads: [['jy','hd'],['jy','jx'],['jx','hd'],['hd','br'],['hd','ay'],['br','ay'],['br','qy'],['jx','ls'],['ls','qy'],['dai','jy'],['dai','ls']],
+  post: `<path d="M138 360 Q175 330 205 324" stroke="#e67e22" stroke-width="7" fill="none" stroke-linecap="round" opacity=".9"/><polygon points="212,322 196,314 198,333" fill="#e67e22"/><text x="160" y="332" font-size="12" font-weight="bold" fill="#3d362f">19</text><text x="214" y="362" font-size="26">👆</text>`,
+};
+const L2c = [['hd',180,60,'zhao',32,'邯郸',1],['jy',85,40,'zhao',10,'晋阳'],['zs',285,40,'n',10,'中山'],['jx',75,140,'n',14,'井陉'],['ay',210,140,'zhao',12,'安阳'],
+  ['sd',120,225,'n',10,'上党'],['py',265,225,'n',12,'濮阳'],['anyi',60,305,'wei',10,'安邑'],['dl',135,355,'wei',15,'大梁',1],['yy',305,310,'han',10,'宜阳'],
+  ['xz',255,370,'han',15,'新郑',1],['chen',190,440,'n',12,'陈']];
+const L2r = [['hd','jy'],['hd','zs'],['hd','ay'],['jy','jx'],['jx','sd'],['ay','sd'],['ay','py'],['sd','anyi'],['sd','dl'],['py','yy'],['py','xz'],['anyi','dl'],['dl','chen'],['chen','xz'],['xz','yy']];
+const L2 = { cities: L2c, roads: L2r };
+const L2sel = { cities: L2c.map((c) => (c[0] === 'hd' ? [...c.slice(0, 7), { sel: '#c9962a' }] : c)), roads: L2r };
+
+const L3c = [['sd',150,24,'zhao',18,'上党'],['anyi',90,120,'zhao',26,'安邑'],['luoyi',130,250,'n',24,'洛邑'],['dl',250,190,'wei',30,'大梁',1],['hangu',-4,205,'qin',16,''],
+  ['yy',70,375,'han',10,'宜阳'],['xz',200,380,'han',30,'新郑',1],['py',352,300,'n',12,''],['tao',300,452,'n',10,'陶']];
+const L3r = [['sd','anyi'],['anyi','dl'],['anyi','luoyi'],['hangu','anyi'],['hangu','luoyi'],['hangu','yy'],['luoyi','dl'],['luoyi','xz'],['dl','py'],['xz','yy'],['xz','tao'],['py','tao']];
+const off = '<line x1="150" y1="24" x2="230" y2="-40" stroke="#b5a990" stroke-width="3"/><line x1="300" y1="452" x2="390" y2="520" stroke="#b5a990" stroke-width="3"/><line x1="352" y1="300" x2="400" y2="250" stroke="#b5a990" stroke-width="3"/><line x1="200" y1="380" x2="230" y2="520" stroke="#b5a990" stroke-width="3"/>';
+const L3 = {
+  cities: L3c, roads: L3r, pre: off,
+  post: `<path d="M106 112 Q220 80 330 96" stroke="#e67e22" stroke-width="6" fill="none" stroke-dasharray="10 6" stroke-linecap="round"/><text x="318" y="122" font-size="26">👆</text><text x="200" y="74" font-size="11" font-weight="bold" fill="#8b3a1a">拖到边缘 → 地图自动卷动</text><text x="342" y="98" font-size="20" fill="#8b3a1a">›</text>`,
+};
+const L3plain = { cities: L3c, roads: L3r, pre: off };
+const L3fire = { cities: L3c.map((c) => (c[0] === 'dl' ? [...c.slice(0, 7), { sel: '#c0392b', dash: 1 }] : c)), roads: L3r, pre: off, post: '<text x="262" y="168" font-size="22">🔥</text>' };
+const MAPS = { l1: L1, l2: L2, l2sel: L2sel, l3: L3, l3plain: L3plain, l3fire: L3fire };
+
+// 七国全图（现有 25 城，按 0.5 倍画进地图区）
+const FULL = [['xianyang',55,265,'qin',1],['longxi',45,165,'qin'],['hangu',110,255,'qin'],['hanzhong',60,370,'qin'],
+  ['handan',195,110,'zhao',1],['jinyang',125,75,'zhao'],['dai',212,47,'zhao'],['ji',295,45,'yan',1],['liaodong',330,110,'yan'],
+  ['linzi',305,205,'qi',1],['jimo',325,275,'qi'],['daliang',225,245,'wei',1],['anyi',155,195,'wei'],['xinzheng',190,330,'han',1],['yiyang',125,325,'han'],
+  ['ying',165,450,'chu',1],['shouchun',285,425,'chu'],['wan',100,410,'chu'],['chen',220,395,'chu'],
+  ['shangdang',150,140,'n'],['zhongshan',260,110,'n'],['puyang',265,295,'n'],['luoyi',160,265,'n'],['ba',40,450,'n'],['tao',280,350,'n']];
+const FROADS = [['xianyang','longxi'],['xianyang','hangu'],['xianyang','hanzhong'],['longxi','shangdang'],['hangu','anyi'],['hangu','luoyi'],['hangu','yiyang'],['hanzhong','wan'],['hanzhong','ba'],['ba','wan'],
+  ['handan','jinyang'],['handan','dai'],['handan','shangdang'],['jinyang','shangdang'],['handan','zhongshan'],['dai','ji'],['ji','zhongshan'],['ji','liaodong'],['liaodong','linzi'],['zhongshan','linzi'],
+  ['linzi','jimo'],['linzi','puyang'],['jimo','puyang'],['jimo','tao'],['daliang','anyi'],['anyi','shangdang'],['daliang','luoyi'],['daliang','puyang'],['anyi','luoyi'],
+  ['xinzheng','yiyang'],['xinzheng','luoyi'],['xinzheng','tao'],['xinzheng','chen'],['yiyang','wan'],['chen','ying'],['chen','shouchun'],['chen','tao'],['ying','wan'],['ying','shouchun'],['shouchun','tao']];
+const LABELS = [['秦',62,215,'qin'],['赵',170,60,'zhao'],['燕',318,80,'yan'],['齐',318,245,'qi'],['魏',200,210,'wei'],['韩',158,365,'han'],['楚',210,450,'chu']];
+const TROOPS = [22,10,16,10,30,10,8,30,10,30,10,30,10,30,10,30,12,10,10,16,10,12,24,14,10];
+function fullSvg({ w = 360, h = 485, nums = true, labels = true, vp = null, only = null, fit = 'meet' }) {
+  const P = Object.fromEntries(FULL.map((c) => [c[0], c]));
+  const show = (c) => !only || only.includes(c[3]) || c[3] === 'n';
+  let s = `<svg width="${w}" height="${h}" viewBox="0 0 360 485" preserveAspectRatio="xMidYMid ${fit}" style="display:block;background:#ece3cf"><rect width="360" height="485" fill="#ece3cf"/>`;
+  if (labels) s += LABELS.filter((l) => !only || only.includes(l[3])).map(([t, x, y, o]) => `<text x="${x}" y="${y}" text-anchor="middle" font-size="40" font-weight="900" fill="${K[o]}" opacity=".18">${t}</text>`).join('');
+  s += FROADS.filter(([a, b]) => show(P[a]) && show(P[b])).map(([a, b]) => `<line x1="${P[a][1]}" y1="${P[a][2]}" x2="${P[b][1]}" y2="${P[b][2]}" stroke="#b5a990" stroke-width="${nums ? 2 : 4}"/>`).join('');
+  FULL.forEach((c, i) => {
+    if (!show(c)) return;
+    const [, x, y, o, cap] = c;
+    const r = nums ? (cap ? 12 : 10) : (cap ? 16 : 11);
+    s += `<circle cx="${x}" cy="${y}" r="${r}" fill="${K[o]}" stroke="#fff" stroke-width="${nums ? 1.8 : 3}"/>`;
+    if (nums) s += `<text x="${x}" y="${y + 3.5}" text-anchor="middle" font-size="10" font-weight="bold" fill="#fff">${TROOPS[i]}</text>`;
+  });
+  if (vp) s += `<rect x="${vp[0]}" y="${vp[1]}" width="${vp[2]}" height="${vp[3]}" fill="none" stroke="#c0392b" stroke-width="8"/>`;
+  return s + '</svg>';
+}
+
+function hudTop(title, gold, goal, chips) {
+  const total = chips.reduce((a, c) => a + c[2], 0);
+  return `<div class="hud" style="top:0;height:75px;z-index:5">
+    <div class="t" style="left:12px;top:8px;font-size:14px;font-weight:bold">${title}</div>
+    <div class="t" style="right:12px;top:8px;font-size:14px;font-weight:bold;color:#ffd54a">金 ${gold}</div>
+    <div class="t" style="left:12px;top:30px;font-size:10px;color:#cdbfa5">用时 1:24</div>
+    <div class="t" style="right:12px;top:30px;font-size:10px;color:#cdbfa5">${goal}</div>
+    <div class="a" style="left:12px;right:12px;top:46px;height:5px;display:flex;border-radius:3px;overflow:hidden">${chips.map((c) => `<i style="flex:${c[2] / total};background:${K[c[0]]}"></i>`).join('')}</div>
+    <div class="t" style="left:8px;top:56px;font-size:10px">${chips.filter((c) => c[1]).map((c) => `<span class="dot" style="background:${K[c[0]]}"></span>${c[1]}`).join(' ')}</div></div>`;
+}
+function hudBot(fire) {
+  const f = fire === 'lock'
+    ? '<div class="btn lock sm" style="left:10px;top:572px;width:150px;height:56px;z-index:6">火攻<small>第3关解锁</small></div>'
+    : fire === 'active'
+      ? '<div class="btn pri" style="left:10px;top:572px;width:150px;height:56px;z-index:6">取消火攻<small>点空白也能取消</small></div>'
+      : '<div class="btn" style="left:10px;top:572px;width:150px;height:56px;z-index:6">火攻<small>35金 · 烧敌城一半兵</small></div>';
+  return `<div class="hud" style="top:560px;height:80px;z-index:5"></div>${f}<div class="btn" style="left:170px;top:572px;width:96px;height:56px;z-index:6">暂停</div><div class="btn" style="left:276px;top:572px;width:74px;height:56px;z-index:6">×1<small>速度</small></div>`;
+}
+const HUDS = {
+  l1: [hudTop('第1关 · 赵灭中山', 20, '已灭 0/1 国 · 天下 25%', [['zhao','赵 2',2],['zs','中山 2',2],['n','中立 4',4]]), hudBot('lock')],
+  l2: [hudTop('第2关 · 三家分晋', 34, '已灭 0/2 国 · 天下 25%', [['zhao','赵 3',3],['wei','魏 2',2],['han','韩 2',2],['n','中立 5',5]]), hudBot('lock')],
+  l3: [hudTop('第3关 · 中原逐鹿', 41, '已灭 1/4 国 · 天下 30%', [['zhao','赵 6',6],['wei','魏 3',3],['han','韩 3',3],['qi','齐 3',3],['yan','燕 0',0.01],['n','中立 5',5]]), hudBot('on')],
+  l3fire: [hudTop('第3关 · 中原逐鹿', 41, '已灭 1/4 国 · 天下 30%', [['zhao','赵 6',6],['wei','魏 3',3],['han','韩 3',3],['qi','齐 3',3],['yan','燕 0',0.01],['n','中立 5',5]]), hudBot('active')],
+  l4: [hudTop('第4关 · 七国争霸', 46, '已灭 1/6 国 · 天下 21%', [['zhao','赵 5',5],['qin','秦 4',4],['chu','楚 4',4],['yan','燕 2',2],['qi','齐 2',2],['wei','魏 2',2],['han','韩 2',2],['n','',4]]), hudBot('on')],
+};
+
+document.querySelectorAll('[data-map]').forEach((el) => { el.innerHTML = mapSvg(MAPS[el.dataset.map]); });
+document.querySelectorAll('[data-full]').forEach((el) => { el.innerHTML = fullSvg({}); });
+document.querySelectorAll('[data-mini]').forEach((el) => {
+  const w = el.clientWidth, h = el.clientHeight;
+  el.innerHTML = el.dataset.mini === 'vp'
+    ? fullSvg({ w, h, nums: false, labels: false, vp: [100, 125, 190, 240] })
+    : fullSvg({ w, h, nums: false, labels: true, only: ['zhao', 'wei', 'han', 'qi', 'yan'], fit: 'slice' });
+});
+document.querySelectorAll('[data-hud]').forEach((el) => {
+  const [top, bot] = HUDS[el.dataset.hud];
+  el.insertAdjacentHTML('afterbegin', top);
+  el.insertAdjacentHTML('beforeend', bot);
+  el.dataset.nocap = '1';
+});
+
+// 选国：七张卡
+const PICK = [['qin','秦','陕西 · 甘肃','易','#2e7d32','已一统'],['chu','楚','湖北 · 湖南 · 安徽 · 江浙','易','#2e7d32','一统得：凤旗'],
+  ['yan','燕','北京 · 天津 · 河北北部 · 辽宁','易','#2e7d32','一统得：金台旗'],['zhao','赵','河北南部 · 山西','中','#b9770e','一统得：骑射旗'],
+  ['qi','齐','山东','难','#c0392b','一统得：稷下旗'],['wei','魏','河南北部 · 山西南部','难','#c0392b','一统得：武卒旗'],['han','韩','河南中西部','极难','#6e1f16','一统得：劲弩旗']];
+document.getElementById('pick').insertAdjacentHTML('beforeend', PICK.map(([id, n, home, d, dc, rw], i) => {
+  const y = 104 + i * 62;
+  const done = rw === '已一统';
+  return `<div class="box" style="left:20px;top:${y}px;width:320px;height:54px;${done ? 'border-color:#b8860b' : ''}"></div>
+    <div class="ball" style="left:30px;top:${y + 8}px;width:38px;height:38px;background:${K[id]};font-size:16px">${n}</div>
+    <div class="t" style="left:80px;top:${y + 7}px;font-size:14px;font-weight:bold">${n}国</div>
+    <div class="t" style="left:80px;top:${y + 29}px;font-size:10.5px;color:var(--muted)">今 ${home}</div>
+    <div class="t" style="right:30px;top:${y + 7}px;font-size:11px;font-weight:bold;color:#fff;background:${dc};padding:1px 8px;border-radius:8px">${d}</div>
+    <div class="t" style="right:30px;top:${y + 30}px;font-size:10px;${done ? 'color:#c0392b;font-weight:bold' : 'color:#8b6a3e'}">${rw}</div>`;
+}).join(''));
+
+// 府库
+function shop(kind) {
+  const skin = kind === 'skin';
+  const items = skin
+    ? [['素球','装备中'],['青铜','已拥有'],['玉璧','200 刀币',1],['漆器','300 刀币'],['陶俑','▶ 1/3'],['铜镜','400 刀币'],['金饼','500 刀币'],['帛画','600 刀币'],['虎符','一统 1/3 国']]
+    : [['素旗','已拥有'],['云纹旗','100 刀币'],['雷纹旗','150 刀币'],['燕尾旗','装备中',1],['牙旗','▶ 2/3'],['长幡','300 刀币']];
+  const ring = ['#fff','#b08d57','#8fd1b0','#1a1210','#a0522d','#cfd6dc','#f2c14e','#f4ead2','#e0b13a'];
+  let s = `<div class="btn sm" style="left:14px;top:44px;width:66px;height:30px">‹ 返回</div>
+    <div class="t ctr" style="top:46px;font-size:18px;font-weight:bold">府库</div>
+    <div class="t" style="right:14px;top:50px;font-size:13px;font-weight:bold;color:#8a5a00"><span class="coin"></span>260</div>
+    <div class="a" style="left:20px;top:84px;width:320px;height:136px;border-radius:12px;background:var(--fill)"></div>
+    <div class="ball" style="left:146px;top:104px;width:68px;height:68px;background:#e67e22;font-size:26px;${skin ? 'box-shadow:0 0 0 6px #8fd1b0,0 0 0 8px #3d362f' : ''}">赵</div>
+    <svg class="a" style="left:212px;top:84px" width="46" height="52"><line x1="3" y1="4" x2="3" y2="52" stroke="#3d362f" stroke-width="2.5"/><path d="M4 6 H42 L31 18 L42 30 H4Z" fill="#e67e22" stroke="#fff" stroke-width="1.5"/></svg>
+    <div class="t ctr" style="top:194px;font-size:11px;color:#8a5a00">试穿：${skin ? '玉璧' : '燕尾旗'}</div>
+    <div class="btn sm ${skin ? 'on' : ''}" style="left:20px;top:230px;width:156px;height:34px">皮肤</div>
+    <div class="btn sm ${skin ? '' : 'on'}" style="left:184px;top:230px;width:156px;height:34px">国旗</div>`;
+  items.forEach(([name, st, sel], i) => {
+    const x = 20 + (i % 3) * 110, y = 276 + Math.floor(i / 3) * 96;
+    const icon = skin
+      ? `<div class="ball" style="left:${x + 32}px;top:${y + 10}px;width:36px;height:36px;background:#e67e22;font-size:13px;box-shadow:0 0 0 4px ${ring[i]},0 0 0 5px #3d362f">赵</div>`
+      : `<svg class="a" style="left:${x + 30}px;top:${y + 6}px" width="40" height="44"><line x1="3" y1="2" x2="3" y2="44" stroke="#3d362f" stroke-width="2"/><path d="${['M4 4H36V28H4Z','M4 4H36V28H4Z','M4 4H36V28H4Z','M4 4H36L28 16L36 28H4Z','M4 4H36V24L32 28L28 24L24 28L20 24L16 28L12 24L8 28L4 24Z','M4 4H28V40L16 34L4 40Z'][i]}" fill="#e67e22" stroke="#fff" stroke-width="1.5"/></svg>`;
+    const color = st === '装备中' ? 'var(--green)' : st === '已拥有' ? 'var(--ink)' : st.startsWith('▶') ? '#8a5a00' : 'var(--muted)';
+    s += `<div class="box" style="left:${x}px;top:${y}px;width:100px;height:88px;${sel ? 'border:3px solid var(--accent);background:#fff6f2' : ''}"></div>${icon}
+      <div class="t" style="left:${x}px;width:100px;text-align:center;top:${y + 52}px;font-size:12px;font-weight:bold">${name}</div>
+      <div class="t" style="left:${x}px;width:100px;text-align:center;top:${y + 68}px;font-size:10px;color:${color}">${st}</div>`;
+  });
+  if (!skin) {
+    ['秦','楚','燕','赵','齐','魏','韩'].forEach((n, i) => {
+      const x = 22 + i * 46, col = K[['qin','chu','yan','zhao','qi','wei','han'][i]];
+      const got = i === 0;
+      s += `<svg class="a" style="left:${x}px;top:494px;${got ? '' : 'opacity:.4'}" width="40" height="44"><line x1="3" y1="2" x2="3" y2="44" stroke="#3d362f" stroke-width="2"/><path d="M4 4H36V28H4Z" fill="${col}" stroke="#ffd54a" stroke-width="2.5"/><text x="20" y="21" text-anchor="middle" font-size="12" font-weight="bold" fill="#fff">${n}</text></svg>
+        <div class="t" style="left:${x - 4}px;width:46px;text-align:center;top:540px;font-size:9.5px;color:${got ? 'var(--green)' : 'var(--muted)'}">${got ? '已拥有' : '🔒'}</div>`;
+    });
+  }
+  return s;
+}
+document.querySelectorAll('[data-shop]').forEach((el) => el.insertAdjacentHTML('afterbegin', shop(el.dataset.shop)));
+
+// 微信胶囊（对局页不画：对局时整个设计区会下移让出胶囊）
+document.querySelectorAll('.phone').forEach((p) => {
+  if (!p.dataset.nocap) p.insertAdjacentHTML('beforeend', '<div class="cap"><span>•••</span><span>◉</span></div>');
+});
+
+// 地图尺寸对比（0.12 倍）
+(function sizes() {
+  const S = 0.12;
+  const scr = [720 * S, 970 * S];
+  const L = [['第1关 · 2国 · 8城', 1, '一屏'], ['第2关 · 3国 · 12城', 1, '一屏'], ['第3关 · 5国 · 约20城', 1.5, '1.5 倍 · 拖动缩放'], ['第4关 · 7国 · 约36城', 2, '2 倍 · 拖动缩放']];
+  const H = 970 * S * 2 + 40;
+  let x = 10, out = '';
+  L.forEach(([t, k, d]) => {
+    const w = scr[0] * k, h = scr[1] * k, y = H - h - 30;
+    out += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#ece3cf" stroke="#3d362f" stroke-width="2" rx="4"/>`;
+    out += `<rect x="${x + (w - scr[0]) / 2}" y="${y + (h - scr[1]) / 2}" width="${scr[0]}" height="${scr[1]}" fill="none" stroke="#b5452c" stroke-width="2" stroke-dasharray="5 4"/>`;
+    out += `<text x="${x + w / 2}" y="${H - 12}" text-anchor="middle" font-size="13" font-weight="bold" fill="#2f2a25">${t}</text>`;
+    out += `<text x="${x + w / 2}" y="${y - 8}" text-anchor="middle" font-size="12" fill="#8b8073">${d}</text>`;
+    x += w + 40;
+  });
+  out += `<rect x="${x}" y="${H - 80}" width="18" height="12" fill="none" stroke="#b5452c" stroke-width="2" stroke-dasharray="4 3"/><text x="${x + 24}" y="${H - 70}" font-size="12" fill="#8b8073">= 一屏能看到的范围</text>`;
+  document.getElementById('sizes').innerHTML = `<svg width="${x + 160}" height="${H}">${out}</svg>`;
+})();
+
+// 单页模式：index.html?f=f02 只显示一张（导出 PNG 用）
+const only = new URLSearchParams(location.search).get('f');
+if (only) {
+  document.body.classList.add('single');
+  document.querySelectorAll('section').forEach((s) => { if (!s.querySelector('#' + only)) s.style.display = 'none'; });
+  document.querySelectorAll('.card').forEach((c) => { if (c.id !== only) c.style.display = 'none'; });
+}
+</script>
+</body>
+</html>

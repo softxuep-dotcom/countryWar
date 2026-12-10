@@ -4,14 +4,33 @@
     {
       "name": "lieguo",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev"],
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
       "port": 8090
     },
     {
       "name": "lieguo-build",
       "runtimeExecutable": "npx",
-      "runtimeArgs": ["vite", "preview", "--host", "127.0.0.1", "--port", "8091", "--strictPort"],
+      "runtimeArgs": [
+        "vite",
+        "preview",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8091",
+        "--strictPort"
+      ],
       "port": 8091
+    },
+    {
+      "name": "lieguo-wechat-sim",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/wechat-sim/server.mjs"
+      ],
+      "port": 8092
     }
   ]
 }

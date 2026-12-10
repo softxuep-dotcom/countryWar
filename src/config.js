@@ -34,3 +34,22 @@ export const SEND_RATIO = 0.5;
 export const SKILLS = {
   fire: { cost: 35, cooldown: 18, burn: 6, ratio: 0.5 }, // 烧掉目标一半兵力，6 秒不产兵
 };
+
+export const VERSION = '0.4.0';
+
+// 局外货币“刀币”（v0.4 闯关制）
+export const COINS = {
+  perKill: 20, // 每灭一国
+  unify: 100, // 七国争霸一统额外奖励
+  stageFirst: 100, // 第 1–3 关首次通关奖励
+  tutorialFirst: 100,
+};
+
+// 广告位（见 docs/screens.md）
+export const ADS = {
+  startBonus: 15, // ② 开局加兵：都城多带的兵
+  reviveTroops: 25, // ① 援军复活：收复都城后的守军
+  adsToUnlock: 3, // ⑥ 看几次广告解锁一件
+  interstitialGapMs: 180000, // ④ 两次插屏至少间隔 3 分钟
+  interstitialMinGames: 2, // ④ 打完前两局不放插屏
+};

@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>列国 · 微信模拟</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #111; overflow: hidden; }
+  #phone { position: absolute; left: 0; top: 0; }
+  /* 微信里屏幕画布总是铺满全屏，跟 canvas 自己的 style 无关 */
+  #phone canvas { position: absolute; left: 0; top: 0; width: 100% !important; height: 100% !important; }
+  #capsule { position: absolute; border: 1px solid #ccc8; border-radius: 16px; background: #fff3; color: #fff; font: 14px sans-serif;
+    display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 9; }
+  #ad { position: absolute; inset: 0; background: #000d; color: #fff; display: none; align-items: center; justify-content: center;
+    flex-direction: column; font: 18px sans-serif; z-index: 10; gap: 16px; }
+  #ad button { font-size: 16px; padding: 8px 16px; }
+</style>
+</head>
+<body>
+<div id="phone"><div id="capsule">··· ◉</div>
+  <div id="ad"><div id="adText"></div><div><button id="adFinish">看完</button> <button id="adQuit">中途关闭</button></div></div>
+</div>
+<script>
+(async () => {
+  const q = new URLSearchParams(location.search);
+  const W = Number(q.get('w')) || Math.min(innerWidth, 430);
+  const H = Number(q.get('h')) || Math.min(innerHeight, 932);
+  const phone = document.getElementById('phone');
+  Object.assign(phone.style, { width: W + 'px', height: H + 'px' });
+  // 胶囊按钮：大致是 iOS 刘海屏的位置
+  const capsule = q.get('capsule') === '0' ? null : { left: W - 95, top: H > 700 ? 51 : 26, right: W - 8, width: 87, height: 32 };
+  if (capsule) { capsule.bottom = capsule.top + capsule.height; Object.assign(document.getElementById('capsule').style, { left: capsule.left + 'px', top: capsule.top + 'px', width: capsule.width + 'px', height: capsule.height + 'px' }); }
+  else document.getElementById('capsule').remove();
+
+  const log = (window.wxLog = []);
+  const store = new Map(Object.entries(JSON.parse(sessionStorage.getItem('wxsim.store') || '{}')));
+  const saveStore = () => sessionStorage.setItem('wxsim.store', JSON.stringify(Object.fromEntries(store)));
+  const hooks = {};
+  const adBox = document.getElementById('ad');
+  // 假广告：弹层让人手动选“看完/中途关闭”；?ad=auto 时 0.3 秒后自动看完
+  function fakeAd(kind, unit) {
+    const closeFns = new Set();
+    const errorFns = new Set();
+    return {
+      load: () => Promise.resolve(),
+      show() {
+        log.push(['adShow', kind, unit]);
+        return new Promise((ok) => {
+          ok();
+          const finish = (isEnded) => { adBox.style.display = 'none'; log.push(['adClose', kind, isEnded]); closeFns.forEach((fn) => fn(kind === 'rewarded' ? { isEnded } : undefined)); };
+          if (q.get('ad') === 'auto') { setTimeout(() => finish(true), 300); return; }
+          document.getElementById('adText').textContent = (kind === 'rewarded' ? '激励视频 ' : '插屏 ') + unit;
+          adBox.style.display = 'flex';
+          document.getElementById('adFinish').onclick = () => finish(true);
+          document.getElementById('adQuit').onclick = () => finish(false);
+        });
+      },
+      onClose: (fn) => closeFns.add(fn), offClose: (fn) => closeFns.delete(fn),
+      onError: (fn) => errorFns.add(fn), offError: (fn) => errorFns.delete(fn),
+      onLoad() {}, offLoad() {}, destroy() {},
+    };
+  }
+  let canvasCount = 0;
+  const wx = {
+    getSystemInfoSync: () => ({ windowWidth: W, windowHeight: H, screenWidth: W, screenHeight: H, pixelRatio: devicePixelRatio,
+      platform: 'ios', system: 'iOS 18', SDKVersion: '3.6.0', safeArea: { top: capsule ? 44 : 0, bottom: H } }),
+    getMenuButtonBoundingClientRect: () => capsule,
+    createCanvas() {
+      const c = document.createElement('canvas');
+      if (!canvasCount++) phone.prepend(c); // 第一块是屏幕画布
+      return c;
+    },
+    createImage: () => new Image(),
+    getStorageSync: (k) => store.get(k) ?? '',
+    setStorageSync: (k, v) => { store.set(k, v); saveStore(); },
+    removeStorageSync: (k) => { store.delete(k); saveStore(); },
+    getFileSystemManager: () => ({ readFile: (o) => o.fail?.({ errMsg: 'no fs in sim' }) }),
+    request: (o) => o.fail?.({ errMsg: 'no network in sim' }),
+    setKeepScreenOn() {}, showLoading() {}, hideLoading: () => log.push(['hideLoading']),
+    vibrateShort: (o) => log.push(['vibrate', o?.type]),
+    showShareMenu: (o) => log.push(['showShareMenu', o.menus]),
+    onShareAppMessage: (fn) => log.push(['onShareAppMessage', fn().title]),
+    onShareTimeline: (fn) => log.push(['onShareTimeline', fn().title]),
+    shareAppMessage: (o) => log.push(['shareAppMessage', o.title]),
+    createRewardedVideoAd: (o) => fakeAd('rewarded', o.adUnitId),
+    createInterstitialAd: (o) => fakeAd('interstitial', o.adUnitId),
+  };
+  for (const k of ['onTouchStart', 'onTouchMove', 'onTouchEnd', 'onTouchCancel', 'onHide', 'onShow', 'onWindowResize']) wx[k] = (fn) => { hooks[k] = fn; };
+  // 浏览器鼠标/触摸 → wx.onTouch*（坐标相对“手机屏幕”）
+  const touch = (e, id = 0) => ({ identifier: id, clientX: e.clientX - phone.offsetLeft, clientY: e.clientY - phone.offsetTop });
+  let down = false;
+  phone.addEventListener('pointerdown', (e) => { down = true; hooks.onTouchStart?.({ touches: [touch(e)], changedTouches: [touch(e)], timeStamp: e.timeStamp }); });
+  addEventListener('pointermove', (e) => { if (down) hooks.onTouchMove?.({ touches: [touch(e)], changedTouches: [touch(e)], timeStamp: e.timeStamp }); });
+  addEventListener('pointerup', (e) => { if (!down) return; down = false; hooks.onTouchEnd?.({ touches: [], changedTouches: [touch(e)], timeStamp: e.timeStamp }); });
+
+  // 微信里 GameGlobal 的 window/document 等是只读的；适配层必须用自己造的 host，不能往这里写
+  const root = { performance, requestAnimationFrame: requestAnimationFrame.bind(window), cancelAnimationFrame: cancelAnimationFrame.bind(window), wx };
+  for (const k of ['window', 'self', 'document', 'navigator', 'location', 'screen']) {
+    const v = window[k];
+    Object.defineProperty(root, k, { get: () => v, configurable: false });
+  }
+  const names = ['game.js', 'adapter.js', 'lieguo.js', 'engine.js'];
+  const sources = Object.fromEntries(await Promise.all(names.map(async (n) => [n, await (await fetch(n)).text()])));
+  const cache = {};
+  function requireModule(request, parent = 'game.js') {
+    const name = new URL(request, new URL(parent, location.href)).pathname.replace(/^\//, '');
+    if (cache[name]) return cache[name].exports;
+    if (!(name in sources)) throw new Error(`require 找不到：${parent} -> ${name}`);
+    const module = (cache[name] = { exports: {} });
+    // 把浏览器自带的全局量挡掉，缺了哪个适配就会在这里报错
+    const shadow = { screen: undefined, fetch: undefined, localStorage: undefined, ...root };
+    new Function('globalThis', 'module', 'exports', 'require', ...Object.keys(shadow), sources[name])(
+      root, module, module.exports, (c) => requireModule(c, name), ...Object.values(shadow));
+    return module.exports;
+  }
+  requireModule('./game.js');
+  window.sim = { get host() { return cache['adapter.js']?.exports.host; }, get game() { return this.host?.window?.__game; }, hooks, store, log, phone };
+})().catch((e) => { console.error(e); document.body.insertAdjacentHTML('beforeend', `<pre style="color:#f88;position:absolute;z-index:99">${e.stack}</pre>`); });
+</script>
+</body>
+</html>

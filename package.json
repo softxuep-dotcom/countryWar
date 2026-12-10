@@ -1,13 +1,15 @@
 {
   "name": "lieguo-prototype",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "description": "列国（暂名）——拖线出兵、灭都即灭国的 2D 策略原型",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 8090 --strictPort",
     "build": "vite build",
-    "sim": "node tools/sim.mjs"
+    "sim": "node tools/sim.mjs",
+    "build:wechat": "node tools/build-wechat.mjs",
+    "wechat:sim": "node tools/wechat-sim/server.mjs"
   },
   "dependencies": {
     "phaser": "^4.2.1"

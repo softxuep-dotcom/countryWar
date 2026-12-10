@@ -2,7 +2,7 @@
 // 主线“一统天下”按七国逐一当玩家各跑一遍，用来校准选国界面上的难度标签。
 // 用法：npm run sim  或  node tools/sim.mjs [局数]
 
-import { TUTORIAL, KINGDOMS, buildUnifyLevel } from '../src/data/levels.js';
+import { STAGES, KINGDOMS, buildStageLevel, buildUnifyLevel } from '../src/data/levels.js';
 import { World } from '../src/game/World.js';
 import { AIController, aiParams } from '../src/game/AI.js';
 
@@ -85,8 +85,8 @@ function simulate(label, level) {
 }
 
 console.log(`每种开局 ${RUNS} 局，玩家位由 normal AI 代打（不用火攻、不多城齐发，真人应更强）`);
-simulate('教学 三家分晋', TUTORIAL);
-for (const k of KINGDOMS) simulate(`一统 ${k.name}（标${k.difficulty}）`, buildUnifyLevel(k.id));
+for (const s of STAGES.slice(0, 3)) simulate(`第${s.num}关 ${s.name}`, buildStageLevel(s.id));
+for (const k of KINGDOMS) simulate(`第4关 ${k.name}（标${k.difficulty}）`, buildUnifyLevel(k.id));
 
 if (failures) {
   console.error(`共 ${failures} 处异常`);

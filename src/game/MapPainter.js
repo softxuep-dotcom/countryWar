@@ -34,19 +34,23 @@ export class MapPainter {
     this.scene = scene;
     this.world = world;
     this.theme = theme;
-    this.w = W / S;
-    this.h = H / S;
+    const mw = level.mapSize?.w || W;
+    const mh = level.mapSize?.h || H;
+    // 大地图用稍大步长，保持纹理尺寸和重绘速度都很轻
+    this.scale = mw > 900 ? 3 : 2;
+    this.w = Math.ceil(mw / this.scale);
+    this.h = Math.ceil(mh / this.scale);
     const key = `terrain-${level.id}`;
     if (scene.textures.exists(key)) scene.textures.remove(key);
     this.tex = scene.textures.createCanvas(key, this.w, this.h);
     this.ctx = this.tex.getContext();
     this.image = this.ctx.createImageData(this.w, this.h);
     this.precompute(level);
-    this.sprite = scene.add.image(0, 0, key).setOrigin(0, 0).setScale(S).setDepth(0);
+    this.sprite = scene.add.image(0, 0, key).setOrigin(0, 0).setScale(this.scale).setDepth(0);
   }
 
   precompute(level) {
-    const { w, h } = this;
+    const { w, h, scale } = this;
     const n = w * h;
     const land = level.land;
     const anchors = [
@@ -62,8 +66,8 @@ export class MapPainter {
     for (let py = 0; py < h; py++) {
       for (let px = 0; px < w; px++) {
         const i = py * w + px;
-        const X = px * S + S / 2;
-        const Y = py * S + S / 2;
+        const X = px * scale + scale / 2;
+        const Y = py * scale + scale / 2;
         let f = 0;
         for (const a of anchors) {
           const dx = X - a.x;
