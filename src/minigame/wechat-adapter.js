@@ -200,6 +200,7 @@ export function installWechatAdapter(api, root = {}) {
     ['onTouchEnd', 'touchend'], ['onTouchCancel', 'touchcancel']]) {
     api[hook]?.(event => {
       const points = list => (list || []).map(point => ({ ...point,
+        identifier: point.identifier ?? 0,
         clientX: point.clientX ?? point.x, clientY: point.clientY ?? point.y,
         pageX: point.clientX ?? point.x, pageY: point.clientY ?? point.y, target: canvas }));
       canvas.dispatchEvent(new HostEvent(type, { touches: points(event.touches),

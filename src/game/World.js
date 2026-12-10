@@ -28,6 +28,7 @@ export class World {
         color: f.color,
         isPlayer,
         alive: true,
+        capital: -1,
         gold: isPlayer ? (level.startGold ?? 20) : (level.aiStartGold ?? 10),
       });
     }
@@ -37,6 +38,10 @@ export class World {
       if (!CITY_TYPES[c.type]) throw new Error(`unknown city type ${c.type}`);
       if (c.owner && !this.factions.has(c.owner)) throw new Error(`unknown owner ${c.owner}`);
       this.keyIndex.set(c.id, i);
+      const owner = c.owner || NEUTRAL;
+      const capitalOf = c.type === 'capital' && owner !== NEUTRAL ? owner : null;
+      if (capitalOf) this.factions.get(capitalOf).capital = i;
+      const effType = c.type === 'capital' && !capitalOf ? 'city' : c.type;
       return {
         id: i,
         key: c.id,
@@ -44,11 +49,12 @@ export class World {
         x: c.x,
         y: c.y,
         type: c.type,
-        owner: c.owner || NEUTRAL,
+        capitalOf,
+        owner,
         troops: c.troops ?? 10,
         level: 1,
         burnUntil: -1,
-        radius: CITY_TYPES[c.type].radius,
+        radius: CITY_TYPES[effType].radius,
       };
     });
 
@@ -79,10 +85,17 @@ export class World {
 
   faction(id) { return this.factions.get(id); }
   city(key) { return this.cities[this.keyIndex.get(key)]; }
-  typeOf(c) { return CITY_TYPES[c.type]; }
-  prodOf(c) { return c.owner === NEUTRAL ? 0 : CITY_TYPES[c.type].prod * LEVEL_MULT[c.level].prod; }
-  capOf(c) { return Math.round(CITY_TYPES[c.type].cap * LEVEL_MULT[c.level].cap); }
-  defOf(c) { return CITY_TYPES[c.type].def; }
+  capitalOf(owner) {
+    const f = this.factions.get(owner);
+    return f && f.capital >= 0 ? this.cities[f.capital] : null;
+  }
+  isCapitalOf(c, owner) { return !!c && owner !== NEUTRAL && c.capitalOf === owner; }
+  isCapital(c) { return !!c && c.capitalOf !== null && c.owner === c.capitalOf; }
+  effectiveType(c) { return c.type === 'capital' && !this.isCapital(c) ? 'city' : c.type; }
+  typeOf(c) { return CITY_TYPES[this.effectiveType(c)]; }
+  prodOf(c) { return c.owner === NEUTRAL ? 0 : this.typeOf(c).prod * LEVEL_MULT[c.level].prod; }
+  capOf(c) { return Math.round(this.typeOf(c).cap * LEVEL_MULT[c.level].cap); }
+  defOf(c) { return this.typeOf(c).def; }
   upgradeCost(c) { return c.level >= MAX_LEVEL ? null : UPGRADE_COST[c.level + 1]; }
   citiesOf(owner) { return this.cities.filter((c) => c.owner === owner); }
 
@@ -257,6 +270,7 @@ export class World {
       c.troops = troops;
       c.level = level;
       c.burnUntil = -1;
+      c.radius = this.typeOf(c).radius;
     });
     for (const [id, [alive, gold]] of Object.entries(snap.factions || {})) {
       const f = this.factions.get(id);
@@ -281,7 +295,7 @@ export class World {
     for (const c of this.cities) {
       if (c.owner === NEUTRAL) continue;
       const f = this.factions.get(c.owner);
-      f.gold += CITY_TYPES[c.type].gold * dt;
+      f.gold += this.typeOf(c).gold * dt;
       const cap = this.capOf(c);
       // 超出上限的兵（援军堆出来的）缓慢流失，避免无限堆兵导致僵局
       if (c.troops > cap) c.troops -= (c.troops - cap) * OVERFLOW_DECAY * dt;
@@ -330,17 +344,19 @@ export class World {
 
   capture(city, newOwner, troops) {
     const old = city.owner;
+    const wasCapital = this.isCapitalOf(city, old);
+    const bounty = (wasCapital ? CITY_TYPES.capital : this.typeOf(city)).bounty;
     city.owner = newOwner;
     city.troops = troops;
     city.level = 1;
     city.burnUntil = -1;
-    const bounty = CITY_TYPES[city.type].bounty;
+    city.radius = this.typeOf(city).radius;
     const nf = this.factions.get(newOwner);
     if (nf) nf.gold += bounty;
     if (newOwner === this.player) this.stats.captured++;
     if (old === this.player) this.stats.lost++;
     this.events.push({ type: 'capture', city: city.id, from: old, to: newOwner, bounty });
-    if (city.type === 'capital' && old !== NEUTRAL) this.collapse(old, newOwner, city);
+    if (wasCapital) this.collapse(old, newOwner, city);
   }
 
   // 都城陷落即灭国：残余城池变为中立、兵力减半，在途部队溃散
@@ -356,6 +372,7 @@ export class World {
       c.troops = Math.floor(c.troops * FALLEN_TROOP_MULT);
       c.level = 1;
       c.burnUntil = -1;
+      c.radius = this.typeOf(c).radius;
     }
     for (const a of this.armies) if (a.owner === fid) a.dead = true;
     this.lastFall.set(fid, { capital: capital.id, cities: lost });
@@ -374,10 +391,11 @@ export class World {
     capital.troops = troops;
     capital.level = 1;
     capital.burnUntil = -1;
+    capital.radius = this.typeOf(capital).radius;
     const back = new Set([capital.id]);
     for (const id of fall.cities) {
       const c = this.cities[id];
-      if (c.owner === NEUTRAL) { c.owner = fid; back.add(id); }
+      if (c.owner === NEUTRAL) { c.owner = fid; c.radius = this.typeOf(c).radius; back.add(id); }
     }
     for (const a of this.armies) if (a.owner !== fid && back.has(a.target)) a.dead = true;
     this.armies = this.armies.filter((a) => !a.dead);

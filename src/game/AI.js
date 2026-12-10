@@ -67,7 +67,7 @@ export class AIController {
       if (n.owner !== c.owner && n.owner !== NEUTRAL && w.isHostile(c.owner, n.owner)) threat = Math.max(threat, n.troops);
     }
     let keep = 2 + threat * 0.45;
-    if (c.type === 'capital') keep = 4 + threat * 0.7;
+    if (w.isCapital(c)) keep = 4 + threat * 0.7;
     return Math.min(keep, c.troops * 0.75);
   }
 
@@ -81,7 +81,7 @@ export class AIController {
       if (inc <= 0) continue;
       const deficit = inc - (c.troops + w.incomingOwn(c.id, me)) * w.defOf(c);
       if (deficit <= -2) continue;
-      const score = deficit * (c.type === 'capital' ? 3 : 1);
+      const score = deficit * (w.isCapital(c) ? 3 : 1);
       if (!worst || score > worst.score) worst = { c, deficit, score };
     }
     if (!worst) return false;
@@ -144,10 +144,10 @@ export class AIController {
 
   valueOf(t) {
     const w = this.w;
-    let v = CITY_TYPES[t.type].value;
+    let v = w.typeOf(t).value;
     if (t.owner === w.player) v *= this.playerBiasNow ?? this.p.playerBias;
     if (t.owner === NEUTRAL) v *= this.p.neutralBias;
-    if (t.type === 'capital' && t.owner !== NEUTRAL) v *= 2.5; // 能灭国就灭国
+    if (w.isCapital(t)) v *= 2.5; // 能灭国就灭国
     return v;
   }
 
@@ -247,7 +247,7 @@ export class AIController {
     const order = { capital: 0, granary: 1, city: 2, pass: 3 };
     const candidates = this.mine()
       .filter((c) => w.upgradeCost(c) !== null && f.gold - reserve >= w.upgradeCost(c))
-      .sort((a, b) => (order[a.type] - order[b.type]) || (Number(w.isFrontline(a)) - Number(w.isFrontline(b))));
+      .sort((a, b) => (order[w.effectiveType(a)] - order[w.effectiveType(b)]) || (Number(w.isFrontline(a)) - Number(w.isFrontline(b))));
     if (candidates.length) w.upgrade(this.id, candidates[0].id);
   }
 
