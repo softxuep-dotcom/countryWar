@@ -1,9 +1,10 @@
+import { historicalMap, MINOR_STATES } from './historicalMap.js';
 // 关卡与地图数据。
 // v0.4 闯关制：从 2 国打到 7 国，玩法和地图尺寸逐关递进。
 // - 第 1 关 赵灭中山（2 国，8 城，一屏 720×1280）：教拖线出兵、攻城、灭都即胜
 // - 第 2 关 三家分晋（3 国，12 城，一屏 720×1280）：教点城升级、三方混战
 // - 第 3 关 中原逐鹿（5 国，20 城，1.5 倍大地图 1080×1460）：教火攻、大地图拖动缩放、灭国存档
-// - 第 4 关 七国争霸（7 国，34 城，2 倍大地图 1440×1940）：自选老家对应之国，一统得专属旗
+// - 第 4 关 列国争霸（7 国，34 城，2 倍大地图 1440×1940）：自选老家对应之国，一统得专属旗
 
 export const KINGDOMS = [
   { id: 'qin', name: '秦', color: 0x34495e, home: '陕西 · 甘肃', difficulty: '易', ai: { preset: 'normal', margin: 1.2 } },
@@ -196,7 +197,7 @@ const STAGE3 = {
   ],
 };
 
-// ---------- 第 4 关：七国争霸（7 国 · 34 城 · 2 倍大地图 1440×1940） ----------
+// ---------- 第 4 关：列国争霸（7 国 · 34 城 · 2 倍大地图 1440×1940） ----------
 
 const UNIFY_MAP = {
   mapSize: { w: 1440, h: 1940 },
@@ -289,29 +290,33 @@ const UNIFY_MAP = {
   ],
 };
 
-// 生成第 4 关“七国争霸”：playerId 由玩家控制，其余六国由 AI 控制。
-export function buildUnifyLevel(playerId) {
+// 生成第 4 关“列国争霸”：playerId 由玩家控制，其余六国由 AI 控制。
+const ATLAS = historicalMap(UNIFY_MAP);
+
+export function buildUnifyLevel(playerId, legacy = false) {
+  const map = legacy ? UNIFY_MAP : ATLAS;
   const me = kingdom(playerId);
   if (!me) throw new Error(`unknown kingdom ${playerId}`);
   const ordered = [me, ...KINGDOMS.filter((k) => k.id !== playerId)];
+  if (!legacy) ordered.push(...MINOR_STATES);
   return {
     id: 'unify',
     stageId: 'stage4',
     chapter: `第4关 · ${me.name}`,
-    title: '七国争霸',
+    title: '列国争霸',
     theme: 'warring',
     player: playerId,
-    mapSize: UNIFY_MAP.mapSize,
+    mapSize: map.mapSize,
     scrollable: true,
     features: { upgrade: true, fire: true, save: true, ads: true },
     startGold: 25,
     aiStartGold: 15,
     factions: ordered.map((k) => ({ id: k.id, name: k.name, color: k.color, ai: k.id === playerId ? undefined : k.ai })),
-    land: UNIFY_MAP.land,
-    cities: UNIFY_MAP.cities.map((c) => (c.owner === playerId && c.type === 'capital'
+    land: map.land,
+    cities: map.cities.map((c) => (c.owner === playerId && c.type === 'capital'
       ? { ...c, troops: c.troops + PLAYER_CAPITAL_BONUS } : { ...c })),
-    roads: UNIFY_MAP.roads,
-    hints: [{ kind: 'toast', text: '攻下敌国都城即可灭国。灭掉六国，一统天下！' }],
+    roads: map.roads,
+    hints: [{ kind: 'toast', text: '攻下敌国都城即可灭国。统一诸国，一统天下！' }],
   };
 }
 
@@ -357,13 +362,13 @@ export const STAGES = [
   {
     id: 'stage4',
     num: 4,
-    name: '七国争霸',
-    tag: '7国 · 大地图',
-    mapDesc: '2 倍大地图 · 34 座城池',
+    name: '列国争霸',
+    tag: '11国 · 大地图',
+    mapDesc: '2 倍大地图 · 36 座城池',
     unlockHint: '通关第3关解锁',
     newFeature: '选你老家对应的国 · 一统该国得专属旗',
     nextUnlockDesc: '',
-    factions: KINGDOMS,
+    factions: [...KINGDOMS, ...MINOR_STATES],
     level: null, // 选国后由 buildUnifyLevel 生成
   },
 ];
@@ -372,8 +377,8 @@ export function stageById(id) {
   return STAGES.find((s) => s.id === id) || STAGES[0];
 }
 
-export function buildStageLevel(stageId, playerId = 'zhao') {
-  if (stageId === 'stage4') return buildUnifyLevel(playerId || 'qin');
+export function buildStageLevel(stageId, playerId = 'zhao', legacy = false) {
+  if (stageId === 'stage4') return buildUnifyLevel(playerId || 'qin', legacy);
   const s = stageById(stageId);
   const base = s.level;
   return {

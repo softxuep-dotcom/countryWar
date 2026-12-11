@@ -24,7 +24,7 @@ export class PickScene extends Phaser.Scene {
     backdrop(this);
     this.sheet = null;
     text(this, W / 2, 104, '选择你的国家', { fontSize: '52px', fontStyle: 'bold', color: '#f3e3b5' }).setOrigin(0.5);
-    text(this, W / 2, 162, '选你老家对应的国，灭掉其余六国', { fontSize: '26px', color: '#e0c58a' }).setOrigin(0.5);
+    text(this, W / 2, 162, '选你老家对应的国，与其余十国争天下', { fontSize: '26px', color: '#e0c58a' }).setOrigin(0.5);
 
     const cleared = loadCleared();
     KINGDOMS.forEach((k, i) => this.makeCard(k, 270 + i * 124, cleared.has(`unify:${k.id}`)));

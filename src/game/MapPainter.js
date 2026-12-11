@@ -37,7 +37,8 @@ export class MapPainter {
     const mw = level.mapSize?.w || W;
     const mh = level.mapSize?.h || H;
     // 大地图用稍大步长，保持纹理尺寸和重绘速度都很轻
-    this.scale = mw > 900 ? 3 : 2;
+    this.scale = level.land.coast ? 2 : mw > 900 ? 3 : 2;
+    this.atlas = level.land.coast ? level.land : null;
     this.w = Math.ceil(mw / this.scale);
     this.h = Math.ceil(mh / this.scale);
     const key = `terrain-${level.id}`;
@@ -64,12 +65,21 @@ export class MapPainter {
     const seed = level.id.length * 131 + 7;
     const cities = this.world.cities;
     for (let py = 0; py < h; py++) {
+      const latitude = (py + 0.5) * scale;
+      const crossings = [];
+      if (land.coast) {
+        for (let j = 0; j < land.coast.length; j++) {
+          const [x1, y1] = land.coast[j];
+          const [x2, y2] = land.coast[(j + 1) % land.coast.length];
+          if ((y1 > latitude) !== (y2 > latitude)) crossings.push(x1 + (latitude - y1) * (x2 - x1) / (y2 - y1));
+        }
+      }
       for (let px = 0; px < w; px++) {
         const i = py * w + px;
         const X = px * scale + scale / 2;
         const Y = py * scale + scale / 2;
         let f = 0;
-        for (const a of anchors) {
+        if (!land.coast) for (const a of anchors) {
           const dx = X - a.x;
           const dy = Y - a.y;
           const d2 = dx * dx + dy * dy;
@@ -80,14 +90,17 @@ export class MapPainter {
         this.noise[i] = nz;
         const val = f + (nz - 0.5) * land.noise;
         this.field[i] = val;
-        if (val > land.threshold) {
+        const warp = land.coast ? (nz - 0.5) * 64 : 0;
+        const coastX = X + warp * 0.18;
+        const onLand = land.coast ? crossings.filter(x => x > coastX).length % 2 : val > land.threshold;
+        if (onLand) {
           this.isLand[i] = 1;
           let best = -1;
           let bd = Infinity;
           for (let ci = 0; ci < cities.length; ci++) {
             const c = cities[ci];
-            const dx = X - c.x;
-            const dy = Y - c.y;
+            const dx = X + warp - c.x;
+            const dy = Y + warp * 0.6 - c.y;
             const d2 = (dx * dx + dy * dy) / (c.type === 'capital' ? 1.3 : 1);
             if (d2 < bd) { bd = d2; best = ci; }
           }
@@ -125,7 +138,7 @@ export class MapPainter {
           g = (sg + (hg - sg) * k) * v;
           b = (sb + (hb - sb) * k) * v;
         } else {
-          const v = 0.93 + nz * 0.12;
+          const v = 0.93 + nz * 0.12 + (this.atlas ? (hash2(px, py, 17) - 0.5) * 0.045 : 0);
           r = lr * v;
           g = lg * v;
           b = lb * v;
@@ -163,6 +176,45 @@ export class MapPainter {
       }
     }
     this.ctx.putImageData(this.image, 0, 0);
+    if (this.atlas) this.drawGeography();
     this.tex.refresh();
+  }
+
+  drawGeography() {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.scale(1 / this.scale, 1 / this.scale);
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#719e9c';
+    ctx.lineWidth = 3;
+    for (const river of this.atlas.rivers) {
+      ctx.beginPath();
+      ctx.moveTo(...river[0]);
+      for (let i = 1; i < river.length - 1; i++) {
+        const [x,y] = river[i];
+        const [nx,ny] = river[i + 1];
+        ctx.quadraticCurveTo(x,y,(x+nx)/2,(y+ny)/2);
+      }
+      ctx.lineTo(...river[river.length - 1]);
+      ctx.stroke();
+    }
+    // 太行、秦岭及战区外围采用低对比的山脊排线。
+    ctx.strokeStyle = 'rgba(92,75,51,0.29)';
+    ctx.lineWidth = 1.8;
+    for (const [x,y,dx,dy] of [[690,255,48,414],[60,1060,485,45],[15,52,840,33],[75,1340,274,-68],[53,1720,477,51]]) {
+      ctx.beginPath();
+      for (let j = 0; j < 100; j++) {
+        const t = hash2(j,x,12);
+        const mx = x + dx*t + (hash2(j,y,7)-0.5)*65;
+        const my = y + dy*t + (hash2(j,x,31)-0.5)*68;
+        const h = 6 + hash2(j,y,4)*15;
+        ctx.moveTo(mx-h,my+h*0.7);
+        ctx.lineTo(mx,my-h*0.4);
+        ctx.lineTo(mx+h*0.35,my);
+        ctx.lineTo(mx+h,my+h*0.6);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 }

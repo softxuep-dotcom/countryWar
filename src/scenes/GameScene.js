@@ -89,7 +89,9 @@ export class GameScene extends Phaser.Scene {
 
   create() {
     this.stageMeta = stageById(this.stageId);
-    this.level = buildStageLevel(this.stageId, this.playerId);
+    const previous = this.resume ? loadCampaign() : null;
+    const legacy = previous?.stageId === 'stage4' && previous.player === this.playerId && !previous.snap?.factions?.lu;
+    this.level = buildStageLevel(this.stageId, this.playerId, legacy);
     this.features = this.level.features || { upgrade: true, fire: true, save: true, ads: true };
     this.scrollable = !!this.level.scrollable;
     this.mapW = this.level.mapSize?.w || W;
@@ -170,7 +172,8 @@ export class GameScene extends Phaser.Scene {
     this.buildHud();
     if (this.scrollable) this.buildMapControls();
     this.setupInput();
-    this.centerOnCapital(true);
+    if (this.level.land.coast) this.setMapZoom(this.minMapZoom, { x: this.mapW / 2, y: this.mapH / 2 });
+    else this.centerOnCapital(true);
     this.startHints();
     if (this.resumed) this.toast(`已读档 · 已灭 ${this.deadCount()}/${this.enemyCount()} 国`, 2200);
     if (this.scrollable && !profile.bigMapGuideSeen) this.openBigMapGuide();
@@ -369,6 +372,12 @@ export class GameScene extends Phaser.Scene {
     const name = text(this, 0, r + 15, c.name, {
       fontSize: '19px', fontStyle: 'bold', color: '#2b1d10', stroke: '#f4ead2', strokeThickness: 5,
     }).setOrigin(0.5);
+    if (this.level.land.coast) {
+      shadow.setVisible(false);
+      gloss.setVisible(false);
+      v.cont.setScale(0.7);
+      if (effType === 'capital') name.setText(this.nameOf(c.owner) + ' · ' + c.name);
+    }
     const parts = [shadow, warn, ring, body, skinG, gloss, pips, num, name];
     const badge = this.theme.badges[effType];
     if (badge) {
@@ -457,11 +466,21 @@ export class GameScene extends Phaser.Scene {
       const mine = a.owner === this.world.player;
       const n = Math.min(7, 1 + Math.floor(Math.sqrt(a.count)));
       for (let i = n - 1; i >= 0; i--) {
-        const back = i * 8;
+        const back = i * (this.level.land.coast ? 13 : 8);
         const side = i === 0 ? 0 : (i % 2 ? 5 : -5);
         const bob = Math.sin(time / 90 + i * 1.7 + a.id) * 1.5;
         const x = p.x - dx * back - dy * side;
         const y = p.y - dy * back + dx * side + bob;
+        if (this.level.land.coast) {
+          const ink = 0x443926;
+          g.lineStyle(3, ink).lineBetween(x - 2, y + 2, x - 4 + bob, y + 7).lineBetween(x + 2, y + 2, x + 4 - bob, y + 7);
+          g.fillStyle(ink).fillTriangle(x, y - 10, x - 7, y + 4, x + 7, y + 4);
+          g.fillStyle(col).fillTriangle(x, y - 8, x - 5, y + 2, x + 5, y + 2);
+          g.fillStyle(0xe8c49c).fillCircle(x, y - 9, 4);
+          g.fillStyle(ink).fillEllipse(x, y - 12, 11, 7);
+          if (i === 0) drawFlag(g, x, y - 12, 15, col, mine ? this.flag : 'plain', false);
+          continue;
+        }
         g.fillStyle(0x000000, 0.25).fillCircle(x + 1.5, y + 3, 6.5);
         g.fillStyle(col, 1).fillCircle(x, y, 6.5);
         g.lineStyle(2, 0xffffff, 0.95).strokeCircle(x, y, 6.5);
@@ -1474,7 +1493,7 @@ export class GameScene extends Phaser.Scene {
         const nextId = `stage${this.stageMeta.num + 1}`;
         btns.push({ label: `下一关 · ${stageById(nextId).name}`, primary: true, onClick: () => this.leave(() => this.scene.start('Game', { stageId: nextId, player: 'zhao' })) });
       } else if (this.stageId === 'stage3') {
-        btns.push({ label: '去选国 · 七国争霸', primary: true, onClick: () => this.leave(() => this.scene.start('Pick', { back: 'Menu' })) });
+        btns.push({ label: '去选国 · 列国争霸', primary: true, onClick: () => this.leave(() => this.scene.start('Pick', { back: 'Menu' })) });
       } else {
         btns.push({ label: '换一国再来', primary: true, onClick: () => this.leave(() => this.scene.start('Pick', { back: 'Menu' })) });
       }

@@ -10,10 +10,10 @@ import { text, button, backdrop, kingdomBall, fitCamera, coinBadge, toast, attac
 import { ballView } from '../ui/cosmetics.js';
 import { openSettings } from '../ui/settings.js';
 
-// 还没玩过七国争霸时，首页形象位默认用赵的样子
+// 还没玩过列国争霸时，首页形象位默认用赵的样子
 const FALLBACK = { id: 'zhao', name: '赵', color: 0xe67e22 };
 
-// 首页：顶栏（设置 / 刀币）、形象位（点了进府库）、继续卡、征程（关卡选择）、七国争霸、府库
+// 首页：顶栏（设置 / 刀币）、形象位（点了进府库）、继续卡、征程（关卡选择）、列国争霸、府库
 export class MenuScene extends Phaser.Scene {
   constructor() { super('Menu'); }
 
@@ -79,11 +79,11 @@ export class MenuScene extends Phaser.Scene {
     });
     y += 144;
 
-    // 七国争霸快捷入口：通关第 3 关后解锁
+    // 列国争霸快捷入口：通关第 3 关后解锁
     const unifyUnlocked = isStageUnlocked('stage4', cleared);
     const unified = KINGDOMS.filter((kk) => cleared.has(`unify:${kk.id}`)).length;
     button(this, W / 2, y, 560, 96, {
-      label: unifyUnlocked ? '七国争霸' : '🔒 七国争霸',
+      label: unifyUnlocked ? '列国争霸' : '🔒 列国争霸',
       sub: unifyUnlocked
         ? (unified ? `选你老家对应的国 · 已用 ${unified}/7 国一统` : '选你老家对应的国 · 2 倍大地图')
         : '通关第3关解锁 · 选你老家对应的国',
@@ -93,7 +93,7 @@ export class MenuScene extends Phaser.Scene {
       color: unifyUnlocked ? '#fff3d6' : '#a89a86',
       onClick: () => {
         if (!unifyUnlocked) {
-          toast(this, '通关第 3 关「中原逐鹿」后解锁七国争霸');
+          toast(this, '通关第 3 关「中原逐鹿」后解锁列国争霸');
           return;
         }
         this.scene.start('Pick', { back: 'Menu' });
@@ -124,7 +124,7 @@ export class MenuScene extends Phaser.Scene {
     g.fillStyle(0xefe2c2, 1).fillRoundedRect(x0, y - ch / 2, cw, ch, 18);
     g.lineStyle(4, 0xb8860b, 1).strokeRoundedRect(x0, y - ch / 2, cw, ch, 18);
     kingdomBall(this, x0 + 74, y - 4, 42, k.color, k.name);
-    const cardTitle = s.id === 'stage4' ? `继续 · 七国争霸 · ${k.name}国` : `继续 · 第${s.num}关 ${s.name}`;
+    const cardTitle = s.id === 'stage4' ? `继续 · 列国争霸 · ${k.name}国` : `继续 · 第${s.num}关 ${s.name}`;
     text(this, x0 + 138, y - 36, cardTitle, { fontSize: '30px', fontStyle: 'bold', color: '#2b1d10' });
     text(this, x0 + 138, y + 12, `已灭 ${dead}/${totalEnemies} 国 · 天下 ${pct}%`, { fontSize: '23px', color: '#5a4330' });
     text(this, x0 + cw - 24, y, '▶', { fontSize: '38px', color: '#8b3a1a' }).setOrigin(1, 0.5);

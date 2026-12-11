@@ -34,7 +34,7 @@ export class StageScene extends Phaser.Scene {
     button(this, 110, 92, 140, 64, { label: '‹ 返回', fontSize: 26, onClick: () => this.scene.start('Menu') });
     text(this, W / 2, 92, '征程', { fontSize: '46px', fontStyle: 'bold', color: '#f3e3b5' }).setOrigin(0.5);
     coinBadge(this, W - 60, 92, p.coins);
-    text(this, W / 2, 158, '一关一关解锁 · 最后七国争霸', { fontSize: '23px', color: '#e0c58a' }).setOrigin(0.5);
+    text(this, W / 2, 158, '一关一关解锁 · 最后列国争霸', { fontSize: '23px', color: '#e0c58a' }).setOrigin(0.5);
 
     let y = 278;
     for (const s of STAGES) {
