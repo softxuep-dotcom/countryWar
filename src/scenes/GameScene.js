@@ -159,6 +159,7 @@ export class GameScene extends Phaser.Scene {
     this.painter = new MapPainter(this, this.level, this.world, this.theme);
     this.toWorld(this.painter.sprite);
     this.painter.paint();
+    this.roadGraphics = null;
     this.drawRoads();
     this.armyG = this.toWorld(this.add.graphics().setDepth(15));
     this.armyLabels = [];
@@ -222,6 +223,7 @@ export class GameScene extends Phaser.Scene {
     const cx = focusWorld ? focusWorld.x : cam.worldView.centerX;
     const cy = focusWorld ? focusWorld.y : cam.worldView.centerY;
     this.mapZoom = z;
+    if (this.level.land.coast) this.drawRoads();
     cam.setZoom(this.baseZoom * z);
     cam.centerOn(cx, cy);
     this.refreshOverviewUi();
@@ -236,6 +238,7 @@ export class GameScene extends Phaser.Scene {
     const cam = this.cameras.main;
     this.mapZoom = 1;
     cam.setZoom(this.baseZoom);
+    if (this.level.land.coast) this.drawRoads();
     if (instant) cam.centerOn(cap.x, cap.y);
     else cam.pan(cap.x, cap.y, 260, 'Cubic.Out');
     this.refreshOverviewUi();
@@ -316,14 +319,16 @@ export class GameScene extends Phaser.Scene {
   // ---------- 地图与城池 ----------
 
   drawRoads() {
-    const g = this.toWorld(this.add.graphics().setDepth(5));
+    const g = this.roadGraphics ??= this.toWorld(this.add.graphics().setDepth(5));
+    g.clear();
+    const roadScale = 1 / Math.min(1, this.mapZoom);
     for (const e of this.world.edges) {
       const A = this.world.cities[e.a];
       const B = this.world.cities[e.b];
       if (this.level.land.coast && !e.sea) {
         const points = Array.from({ length: 17 }, (_, i) => this.world.roadPoint(e, i / 16));
-        g.lineStyle(5, 0x836849, 0.8).strokePoints(points);
-        g.lineStyle(3, 0xffedbf, 1).strokePoints(points);
+        g.lineStyle(5 * roadScale, 0x836849, 0.8).strokePoints(points);
+        g.lineStyle(3 * roadScale, 0xffedbf, 1).strokePoints(points);
       } else if (e.sea) {
         this.dashed(g, A.x, A.y, B.x, B.y, 14, 10, 3, 0xffffff, 0.6);
       } else {
@@ -431,11 +436,12 @@ export class GameScene extends Phaser.Scene {
       }
       const shown = Math.floor(c.troops);
       if (shown !== v.shown) { v.shown = shown; v.num.setText(String(shown)); }
-      v.num.setScale(numScale);
+      if (this.level.land.coast) v.cont.setScale(0.85 / Math.min(1, this.mapZoom));
+      v.num.setScale(this.level.land.coast ? 1 : numScale);
       v.name.setVisible(this.level.land.coast || showNames || w.isCapital(c));
       if (this.level.land.coast) {
         v.num.setVisible(showNames || this.threatenedIds.has(c.id));
-        v.name.setScale(showNames ? 1 : 1.18);
+        v.name.setScale(showNames ? 1 : 0.82);
       }
       if (v.level !== c.level) { v.level = c.level; this.drawPips(v); }
       const burning = c.burnUntil > w.time;
@@ -484,13 +490,14 @@ export class GameScene extends Phaser.Scene {
         const x = p.x - dx * back - dy * side;
         const y = p.y - dy * back + dx * side + bob;
         if (this.level.land.coast) {
-          const ink = 0x443926;
-          g.lineStyle(3, ink).lineBetween(x - 2, y + 2, x - 4 + bob, y + 7).lineBetween(x + 2, y + 2, x + 4 - bob, y + 7);
-          g.fillStyle(ink).fillTriangle(x, y - 10, x - 7, y + 4, x + 7, y + 4);
-          g.fillStyle(col).fillTriangle(x, y - 8, x - 5, y + 2, x + 5, y + 2);
-          g.fillStyle(0xe8c49c).fillCircle(x, y - 9, 4);
-          g.fillStyle(ink).fillEllipse(x, y - 12, 11, 7);
-          if (i === 0) drawFlag(g, x, y - 12, 15, col, mine ? this.flag : 'plain', false);
+          const radius = 8 / Math.sqrt(Math.min(1, this.mapZoom));
+          g.fillStyle(col).fillCircle(x, y, radius);
+          g.lineStyle(2, 0x65432d).strokeCircle(x, y, radius);
+          g.fillStyle(0xfff2d1, 0.85).fillEllipse(x - radius * 0.35, y - radius * 0.5, 4, 2.5);
+          if (i === 0) {
+            g.fillStyle(0x392d29).fillCircle(x - 2 + dx, y, 1.3).fillCircle(x + 3 + dx, y, 1.3);
+            drawFlag(g, x - 3, y - radius, 15, col, mine ? this.flag : 'plain', false);
+          }
           continue;
         }
         g.fillStyle(0x000000, 0.25).fillCircle(x + 1.5, y + 3, 6.5);

@@ -176,7 +176,7 @@ export class MapPainter {
           }
         }
         if (this.relief && this.isLand[i]) {
-          const ink = Math.min(1.06, this.relief[i] / 223);
+          const ink = 1 + (Math.min(1.06, this.relief[i] / 223) - 1) * 0.32;
           r *= ink;
           g *= ink;
           b *= ink;
