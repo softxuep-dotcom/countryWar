@@ -13,6 +13,7 @@ const mini = globalThis.__LIEGUO_MINIGAME__;
 // 画布用 EXPAND 铺满屏幕（微信里屏幕画布总是全屏显示，FIT 会被拉伸变形），
 // 各场景再用 fitCamera 把 720×1280 的设计区放在正中。
 window.__game = new Phaser.Game({
+  loader: { imageLoadType: 'HTMLImageElement' },
   type: mini ? (mini.webgl ? Phaser.WEBGL : Phaser.CANVAS) : Phaser.AUTO,
   ...(mini ? { canvas: mini.canvas, context: mini.context, customEnvironment: true, audio: { noAudio: true } } : {}),
   parent: 'game',

@@ -172,11 +172,18 @@ export class World {
     return s;
   }
 
+  roadPoint(edge, t) {
+    const a = this.cities[edge.a];
+    const b = this.cities[edge.b];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const bend = this.level.land.coast ? Math.sin(t * Math.PI * 2) * 0.034 : 0;
+    return { x: a.x + dx * t - dy * bend, y: a.y + dy * t + dx * bend };
+  }
+
   armyPos(a) {
-    const from = this.cities[a.path[a.seg]];
-    const to = this.cities[a.path[a.seg + 1]];
-    const k = Math.min(1, a.t / a.edge.len);
-    return { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k };
+    const t = Math.min(1, a.t / a.edge.len);
+    return this.roadPoint(a.edge, a.path[a.seg] === a.edge.a ? t : 1 - t);
   }
 
   shares() {

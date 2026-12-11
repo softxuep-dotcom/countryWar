@@ -46,6 +46,12 @@ export class MapPainter {
     this.tex = scene.textures.createCanvas(key, this.w, this.h);
     this.ctx = this.tex.getContext();
     this.image = this.ctx.createImageData(this.w, this.h);
+    if (this.atlas && scene.textures.exists('atlas-relief')) {
+      this.ctx.drawImage(scene.textures.get('atlas-relief').getSourceImage(), 0, 0, this.w, this.h);
+      const pixels = this.ctx.getImageData(0, 0, this.w, this.h).data;
+      this.relief = new Uint8Array(this.w * this.h);
+      for (let i = 0; i < this.relief.length; i++) this.relief[i] = pixels[i * 4 + 1];
+    }
     this.precompute(level);
     this.sprite = scene.add.image(0, 0, key).setOrigin(0, 0).setScale(this.scale).setDepth(0);
   }
@@ -169,6 +175,12 @@ export class MapPainter {
             }
           }
         }
+        if (this.relief && this.isLand[i]) {
+          const ink = Math.min(1.06, this.relief[i] / 223);
+          r *= ink;
+          g *= ink;
+          b *= ink;
+        }
         d[o] = r;
         d[o + 1] = g;
         d[o + 2] = b;
@@ -198,6 +210,7 @@ export class MapPainter {
       ctx.lineTo(...river[river.length - 1]);
       ctx.stroke();
     }
+    if (this.relief) { ctx.restore(); return; }
     // 太行、秦岭及战区外围采用低对比的山脊排线。
     ctx.strokeStyle = 'rgba(92,75,51,0.29)';
     ctx.lineWidth = 1.8;

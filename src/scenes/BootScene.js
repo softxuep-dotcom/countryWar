@@ -15,6 +15,10 @@ const ADVICE = [
 export class BootScene extends Phaser.Scene {
   constructor() { super('Boot'); }
 
+  preload() {
+    this.load.image('atlas-relief', 'atlas-relief.jpg');
+  }
+
   create() {
     fitCamera(this);
     if (!this.registry.get('platformReady')) {

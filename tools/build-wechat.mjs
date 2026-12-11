@@ -7,7 +7,7 @@
 // 检查：单个 js 小于 2,000,000 字节、主包小于 4 MiB、包里不能有 HTML、不能有 \p{...} 正则（真机旧内核会直接报错）。
 import { build } from 'vite';
 import { build as bundle } from 'esbuild';
-import { readFile, writeFile, readdir, stat, mkdir, rm } from 'node:fs/promises';
+import { readFile, writeFile, readdir, stat, mkdir, rm, copyFile } from 'node:fs/promises';
 import { resolve, relative, extname } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
@@ -88,10 +88,11 @@ async function files(dir) {
   }
   return list;
 }
+await copyFile(resolve(root, 'public/atlas-relief.jpg'), resolve(out, 'atlas-relief.jpg'));
 const entries = await files(out);
 for (const f of entries) {
   const ext = extname(f.path);
-  if (!['.js', '.json'].includes(ext)) throw new Error(`包里不该有这个文件：${relative(out, f.path)}`);
+  if (relative(out, f.path) !== 'atlas-relief.jpg' && !['.js', '.json'].includes(ext)) throw new Error(`包里不该有这个文件：${relative(out, f.path)}`);
   if (ext !== '.js') continue;
   if (f.bytes >= 2_000_000) throw new Error(`${relative(out, f.path)} 有 ${f.bytes} 字节，单个脚本要小于 2,000,000`);
   const code = await readFile(f.path, 'utf8');

@@ -320,7 +320,11 @@ export class GameScene extends Phaser.Scene {
     for (const e of this.world.edges) {
       const A = this.world.cities[e.a];
       const B = this.world.cities[e.b];
-      if (e.sea) {
+      if (this.level.land.coast && !e.sea) {
+        const points = Array.from({ length: 17 }, (_, i) => this.world.roadPoint(e, i / 16));
+        g.lineStyle(5, 0x836849, 0.8).strokePoints(points);
+        g.lineStyle(3, 0xffedbf, 1).strokePoints(points);
+      } else if (e.sea) {
         this.dashed(g, A.x, A.y, B.x, B.y, 14, 10, 3, 0xffffff, 0.6);
       } else {
         g.lineStyle(10, 0x5a4026, 0.3).lineBetween(A.x, A.y, B.x, B.y);
@@ -375,12 +379,16 @@ export class GameScene extends Phaser.Scene {
     if (this.level.land.coast) {
       shadow.setVisible(false);
       gloss.setVisible(false);
-      v.cont.setScale(0.7);
+      v.cont.setScale(0.78);
+      body.setRadius(effType === 'capital' ? 15 : 9).setStrokeStyle(3, 0x463723);
+      num.setPosition(0, 23).setFontSize(17);
+      name.setPosition(0, -27).setFontFamily('SimSun, serif').setFontSize(23);
+      ring.setRadius(effType === 'capital' ? 20 : 13);
       if (effType === 'capital') name.setText(this.nameOf(c.owner) + ' · ' + c.name);
     }
     const parts = [shadow, warn, ring, body, skinG, gloss, pips, num, name];
     const badge = this.theme.badges[effType];
-    if (badge) {
+    if (badge && !this.level.land.coast) {
       const bx = r * 0.78;
       const by = -r * 0.78;
       parts.push(this.add.circle(bx, by, 13, 0x2b1d10).setStrokeStyle(2, 0xf4ead2, 1));
@@ -412,7 +420,7 @@ export class GameScene extends Phaser.Scene {
         v.body.setFillStyle(this.colorOf(c.owner), 1);
         v.ring.setVisible(c.owner === me);
         v.skinG.clear();
-        if (c.owner === me) drawSkin(v.skinG, 0, 0, c.radius, this.skin);
+        if (c.owner === me && (!this.level.land.coast || this.skin !== 'plain')) drawSkin(v.skinG, 0, 0, c.radius, this.skin);
         v.flagObj?.destroy();
         v.flagObj = null;
         if (c.owner === me && w.isCapitalOf(c, me)) {
@@ -424,7 +432,11 @@ export class GameScene extends Phaser.Scene {
       const shown = Math.floor(c.troops);
       if (shown !== v.shown) { v.shown = shown; v.num.setText(String(shown)); }
       v.num.setScale(numScale);
-      v.name.setVisible(showNames || w.isCapital(c));
+      v.name.setVisible(this.level.land.coast || showNames || w.isCapital(c));
+      if (this.level.land.coast) {
+        v.num.setVisible(showNames || this.threatenedIds.has(c.id));
+        v.name.setScale(showNames ? 1 : 1.18);
+      }
       if (v.level !== c.level) { v.level = c.level; this.drawPips(v); }
       const burning = c.burnUntil > w.time;
       v.flame.setVisible(burning);
