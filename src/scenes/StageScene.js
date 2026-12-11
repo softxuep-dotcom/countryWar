@@ -90,7 +90,7 @@ export class StageScene extends Phaser.Scene {
         }).setOrigin(0, 0.5);
         fx += label.width + 32;
       } else {
-        fx += 28;
+        fx += Math.min(28, 400 / s.factions.length);
       }
     }
 

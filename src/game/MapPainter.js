@@ -4,7 +4,13 @@
 
 import { W, H, NEUTRAL } from '../config.js';
 
-const S = 2; // 纹理缩放：纹理 1 像素 = 设计分辨率 2 像素
+const candy = {
+  qin: 0xb3a4e7, chu: 0xff9994, yan: 0x88d9ec, zhao: 0xffb16e,
+  qi: 0x9fda91, wei: 0x86b4fa, han: 0xffdc77, song: 0xffae99,
+  zhongshan: 0xe3c190, zhou: 0xc7e78c, lu: 0xf199c4, yue: 0x70d6c4,
+  ba: 0xc991ec, shu: 0x88c7f9, wey: 0xf888aa, zou: 0x76d4ad,
+  teng: 0xa1a1f4, yiqu: 0xf5a3c8,
+}; // 纹理缩放：纹理 1 像素 = 设计分辨率 2 像素
 
 function hash2(x, y, seed) {
   let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seed, 1442695041);
@@ -122,12 +128,13 @@ export class MapPainter {
     const d = this.image.data;
     const cities = this.world.cities;
     const owners = cities.map((c) => c.owner);
-    const colors = cities.map((c) => (c.owner === NEUTRAL ? null : hexToRgb(this.world.faction(c.owner).color)));
-    const [lr, lg, lb] = theme.land;
-    const [sr, sg, sb] = theme.sea;
+    const colors = cities.map((c) => (c.owner === NEUTRAL ? null : hexToRgb((this.atlas && candy[c.owner]) || this.world.faction(c.owner).color)));
+    const [lr, lg, lb] = this.atlas ? [252, 249, 239] : theme.land;
+    const [sr, sg, sb] = this.atlas ? [191, 226, 241] : theme.sea;
     const [hr, hg, hb] = theme.seaShallow;
-    const [br, bg, bb] = theme.border;
+    const [br, bg, bb] = this.atlas ? [255, 255, 255] : theme.border;
     const thr = this.threshold;
+    const tint = this.atlas ? 0.9 : 0.45;
     for (let py = 0; py < h; py++) {
       for (let px = 0; px < w; px++) {
         const i = py * w + px;
@@ -151,9 +158,9 @@ export class MapPainter {
           const ci = this.near[i];
           const col = colors[ci];
           if (col) {
-            r += (col[0] - r) * 0.45;
-            g += (col[1] - g) * 0.45;
-            b += (col[2] - b) * 0.45;
+            r += (col[0] - r) * tint;
+            g += (col[1] - g) * tint;
+            b += (col[2] - b) * tint;
           }
           // 海岸线
           const coast = (px > 0 && !this.isLand[i - 1]) || (px < w - 1 && !this.isLand[i + 1])
@@ -168,7 +175,8 @@ export class MapPainter {
             const down = py < h - 1 ? this.near[i + w] : ci;
             const other = right !== ci ? right : down !== ci ? down : -1;
             if (other >= 0) {
-              const k = owners[other] !== owners[ci] ? 0.6 : 0.14;
+              const foreign = owners[other] !== owners[ci];
+              const k = this.overview ? Number(foreign) : this.atlas ? (foreign ? 1 : 0.48) : (foreign ? 0.6 : 0.14);
               r += (br - r) * k;
               g += (bg - g) * k;
               b += (bb - b) * k;
@@ -176,7 +184,7 @@ export class MapPainter {
           }
         }
         if (this.relief && this.isLand[i]) {
-          const ink = 1 + (Math.min(1.06, this.relief[i] / 223) - 1) * 0.32;
+          const ink = 1 + (Math.min(1.06, this.relief[i] / 223) - 1) * 0.07;
           r *= ink;
           g *= ink;
           b *= ink;

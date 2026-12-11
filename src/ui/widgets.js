@@ -6,7 +6,7 @@ export const RES = Math.min(2, globalThis.window?.devicePixelRatio || globalThis
 
 export function text(scene, x, y, str, style = {}) {
   return scene.add.text(x, y, str, {
-    fontFamily: FONT,
+    fontFamily: scene.level?.land?.coast ? 'Arial Rounded MT Bold, YouYuan, Microsoft YaHei, sans-serif' : FONT,
     fontSize: '24px',
     color: '#ffffff',
     resolution: RES,
@@ -21,17 +21,27 @@ export function button(scene, x, y, w, h, opts) {
   } = opts;
   const container = scene.add.container(x, y);
   const g = scene.add.graphics();
+  const playful = scene.level?.land?.coast && y > 1100;
+  const radius = playful ? 32 : 14;
   const draw = (f = fill, s = stroke) => {
+    if (playful) {
+      f = x < 340 ? (f === 0x8b3a1a ? 0xe45040 : 0xc15344) : 0x5266ac;
+      s = 0xfff3d5;
+    }
     g.clear();
-    g.fillStyle(0x000000, 0.35).fillRoundedRect(-w / 2 + 2, -h / 2 + 4, w, h, 14);
-    g.fillStyle(f, 1).fillRoundedRect(-w / 2, -h / 2, w, h, 14);
-    g.lineStyle(3, s, 1).strokeRoundedRect(-w / 2, -h / 2, w, h, 14);
+    g.fillStyle(0x000000, 0.35).fillRoundedRect(-w / 2 + 2, -h / 2 + 4, w, h, radius);
+    g.fillStyle(f, 1).fillRoundedRect(-w / 2, -h / 2, w, h, radius);
+    g.lineStyle(3, s, 1).strokeRoundedRect(-w / 2, -h / 2, w, h, radius);
   };
   draw();
   // 有副标题时两行按字号上下错开，避免大字压住副标题
   const labelText = text(scene, 0, sub ? -fontSize * 0.4 : 0, label, { fontSize: `${fontSize}px`, fontStyle: 'bold', color })
     .setOrigin(0.5);
   const subText = text(scene, 0, fontSize * 0.4 + 10, sub, { fontSize: '17px', color: '#e8d6a8' }).setOrigin(0.5);
+  if (playful) {
+    labelText.setColor('#ffffff').setStroke('#302944', 5).setShadow(1, 3, '#29244280', 2);
+    subText.setColor('#fff3db');
+  }
   container.add([g, labelText, subText]);
   const zone = scene.add.zone(x, y, w, h).setInteractive({ useHandCursor: true });
   zone.on('pointerdown', (pointer, lx, ly, event) => {

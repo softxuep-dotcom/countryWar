@@ -91,12 +91,14 @@ export class GameScene extends Phaser.Scene {
     this.stageMeta = stageById(this.stageId);
     const previous = this.resume ? loadCampaign() : null;
     const legacy = previous?.stageId === 'stage4' && previous.player === this.playerId && !previous.snap?.factions?.lu;
-    this.level = buildStageLevel(this.stageId, this.playerId, legacy);
+    const originalAtlas = previous?.stageId === 'stage4' && previous.player === this.playerId && previous.snap?.cities?.length === 36;
+    this.level = buildStageLevel(this.stageId, this.playerId, legacy, originalAtlas);
     this.features = this.level.features || { upgrade: true, fire: true, save: true, ads: true };
     this.scrollable = !!this.level.scrollable;
     this.mapW = this.level.mapSize?.w || W;
     this.mapH = this.level.mapSize?.h || H;
     this.theme = THEMES[this.level.theme];
+    if (this.level.land.coast) this.theme = { ...this.theme, panel: 0x373654, accent: '#fff4ce' };
     this.world = new World(this.level);
 
     this.setupCameras();
@@ -171,10 +173,9 @@ export class GameScene extends Phaser.Scene {
     }).setOrigin(0.5).setDepth(41).setVisible(false));
 
     this.buildHud();
-    if (this.scrollable) this.buildMapControls();
+    if (this.scrollable) this.buildMapAlert();
     this.setupInput();
-    if (this.level.land.coast) this.setMapZoom(this.minMapZoom, { x: this.mapW / 2, y: this.mapH / 2 });
-    else this.centerOnCapital(true);
+    this.centerOnCapital();
     this.startHints();
     if (this.resumed) this.toast(`已读档 · 已灭 ${this.deadCount()}/${this.enemyCount()} 国`, 2200);
     if (this.scrollable && !profile.bigMapGuideSeen) this.openBigMapGuide();
@@ -222,37 +223,43 @@ export class GameScene extends Phaser.Scene {
     const z = Phaser.Math.Clamp(nextZoom, this.minMapZoom, this.maxMapZoom);
     const cx = focusWorld ? focusWorld.x : cam.worldView.centerX;
     const cy = focusWorld ? focusWorld.y : cam.worldView.centerY;
+    const wasOverview = this.isOverview();
     this.mapZoom = z;
-    if (this.level.land.coast) this.drawRoads();
+    if (this.level.land.coast) {
+      const overview = this.isOverview();
+      if (overview !== wasOverview) {
+        this.cancelDrag();
+        this.pan = null;
+        this.closePanel();
+        if (this.skillMode) this.setSkillMode(null);
+        this.painter.overview = overview;
+        this.painter.paint();
+        this.roadGraphics.setVisible(!overview);
+      }
+      if (!overview) this.drawRoads();
+    }
     cam.setZoom(this.baseZoom * z);
     cam.centerOn(cx, cy);
-    this.refreshOverviewUi();
   }
 
-  centerOnCapital(instant = false) {
+  centerOnCapital() {
     if (!this.scrollable) return;
     const cap = this.world.capitalOf(this.world.player)
       || this.world.citiesOf(this.world.player)[0]
       || this.world.cities[0];
     if (!cap) return;
-    const cam = this.cameras.main;
-    this.mapZoom = 1;
-    cam.setZoom(this.baseZoom);
-    if (this.level.land.coast) this.drawRoads();
-    if (instant) cam.centerOn(cap.x, cap.y);
-    else cam.pan(cap.x, cap.y, 260, 'Cubic.Out');
-    this.refreshOverviewUi();
+    this.setMapZoom(this.battleZoom(), cap);
+  }
+
+  battleZoom() {
+    return this.level.land.coast ? Math.min(this.maxMapZoom, this.minMapZoom * 1.65) : 1;
   }
 
   isOverview() {
-    return this.scrollable && this.mapZoom <= this.minMapZoom + 0.03;
-  }
-
-  refreshOverviewUi() {
-    if (!this.overviewPill) return;
-    const ov = this.isOverview();
-    this.overviewPill.setVisible(ov);
-    this.overviewBtn?.label.setText(ov ? '正常' : '全图');
+    if (!this.scrollable) return false;
+    return this.level.land.coast
+      ? this.mapZoom <= this.minMapZoom * 1.2
+      : this.mapZoom <= this.minMapZoom + 0.03;
   }
 
   update(time, delta) {
@@ -306,7 +313,8 @@ export class GameScene extends Phaser.Scene {
     let bd = Infinity;
     for (const c of this.world.cities) {
       const d = Math.hypot(c.x - x, c.y - y);
-      if (d < c.radius + extra && d < bd) { best = c; bd = d; }
+      const radius = this.level.land.coast ? Math.max(c.radius, 24 / this.mapZoom) : c.radius;
+      if (d < radius + extra && d < bd) { best = c; bd = d; }
     }
     return best;
   }
@@ -327,8 +335,8 @@ export class GameScene extends Phaser.Scene {
       const B = this.world.cities[e.b];
       if (this.level.land.coast && !e.sea) {
         const points = Array.from({ length: 17 }, (_, i) => this.world.roadPoint(e, i / 16));
-        g.lineStyle(5 * roadScale, 0x836849, 0.8).strokePoints(points);
-        g.lineStyle(3 * roadScale, 0xffedbf, 1).strokePoints(points);
+        g.lineStyle(5 * roadScale, 0x526079, 0.26).strokePoints(points);
+        g.lineStyle(3 * roadScale, 0xfff6d7, 0.68).strokePoints(points);
       } else if (e.sea) {
         this.dashed(g, A.x, A.y, B.x, B.y, 14, 10, 3, 0xffffff, 0.6);
       } else {
@@ -382,16 +390,46 @@ export class GameScene extends Phaser.Scene {
       fontSize: '19px', fontStyle: 'bold', color: '#2b1d10', stroke: '#f4ead2', strokeThickness: 5,
     }).setOrigin(0.5);
     if (this.level.land.coast) {
-      shadow.setVisible(false);
-      gloss.setVisible(false);
-      v.cont.setScale(0.78);
-      body.setRadius(effType === 'capital' ? 15 : 9).setStrokeStyle(3, 0x463723);
-      num.setPosition(0, 23).setFontSize(17);
-      name.setPosition(0, -27).setFontFamily('SimSun, serif').setFontSize(23);
-      ring.setRadius(effType === 'capital' ? 20 : 13);
-      if (effType === 'capital') name.setText(this.nameOf(c.owner) + ' · ' + c.name);
+      const capital = effType === 'capital';
+      const size = capital ? 22 : 16;
+      const ink = 0x302942;
+      shadow.setPosition(1, size * 0.88).setDisplaySize(size * 1.85, size * 0.6).setAlpha(0.65);
+      body.setRadius(size).setStrokeStyle(3, ink);
+      ring.setRadius(size + 4).setStrokeStyle(3, 0xffef85);
+      warn.setRadius(size + 8);
+      gloss.setPosition(-size * 0.32, -size * 0.57).setDisplaySize(size * 0.72, size * 0.32);
+      num.setPosition(0, size + 10).setFontSize(19);
+      name.setPosition(0, -size - 13).setFontFamily('Microsoft YaHei, sans-serif').setFontSize(20)
+        .setColor('#2e2840').setStroke('#fffdf2', 5);
+      if (capital) name.setText(this.nameOf(c.owner) + ' · ' + c.name);
     }
     const parts = [shadow, warn, ring, body, skinG, gloss, pips, num, name];
+    if (this.level.land.coast) {
+      const face = this.add.graphics();
+      const ink = 0x302942;
+      const capital = effType === 'capital';
+      for (const side of [-1, 1]) {
+        const x = side * (capital ? 8 : 6);
+        face.fillStyle(0xffffff).fillEllipse(x, 0, 8, 11);
+        face.fillStyle(ink).fillEllipse(x + 0.7, 1, 5, 8);
+        face.fillStyle(0xffffff).fillCircle(x, -1, 1.2);
+        face.fillStyle(0xffb5ad, 0.85).fillEllipse(x * 1.38, 6, 5, 2.5);
+        if (capital) face.lineStyle(2.5, ink).lineBetween(x * 1.5, -10, x * 0.55, -7);
+      }
+      face.lineStyle(2, ink).beginPath().arc(0, 5, 3.5, 0.25, Math.PI - 0.25).strokePath();
+      if (capital) {
+        const crown = [{x:-12,y:-25},{x:-5,y:-21},{x:0,y:-30},{x:6,y:-21},{x:12,y:-25},{x:9,y:-16},{x:-9,y:-16}];
+        face.fillStyle(0xffd353).fillPoints(crown, true);
+        face.lineStyle(2, ink).strokePoints(crown, true, true);
+        face.fillStyle(0xf45950).fillCircle(0, -21, 2.5);
+        name.setY(-42);
+      } else {
+        face.lineStyle(3, 0xffefc3).lineBetween(-10, -9, 10, -9);
+        face.fillStyle(ink).fillCircle(0, -9, 2.5);
+      }
+      name.setShadow(1, 2, '#46345655', 2);
+      parts.push(face);
+    }
     const badge = this.theme.badges[effType];
     if (badge && !this.level.land.coast) {
       const bx = r * 0.78;
@@ -425,23 +463,30 @@ export class GameScene extends Phaser.Scene {
         v.body.setFillStyle(this.colorOf(c.owner), 1);
         v.ring.setVisible(c.owner === me);
         v.skinG.clear();
-        if (c.owner === me && (!this.level.land.coast || this.skin !== 'plain')) drawSkin(v.skinG, 0, 0, c.radius, this.skin);
+        if (c.owner === me && (!this.level.land.coast || this.skin !== 'plain')) drawSkin(v.skinG, 0, 0, v.body.radius, this.skin);
         v.flagObj?.destroy();
         v.flagObj = null;
         if (c.owner === me && w.isCapitalOf(c, me)) {
           const r = c.radius;
-          v.flagObj = flagView(this, -r * 0.55, -r * 0.3, 30, this.colorOf(me), this.flag, this.nameOf(me));
+          v.flagObj = flagView(this, this.level.land.coast ? 21 : -r * 0.55, this.level.land.coast ? 4 : -r * 0.3, 30, this.colorOf(me), this.flag, this.nameOf(me));
           v.cont.addAt(v.flagObj, v.cont.list.length);
         }
       }
       const shown = Math.floor(c.troops);
       if (shown !== v.shown) { v.shown = shown; v.num.setText(String(shown)); }
-      if (this.level.land.coast) v.cont.setScale(0.85 / Math.min(1, this.mapZoom));
+      if (this.level.land.coast) v.cont.setScale(0.96 / Math.min(1, this.mapZoom));
       v.num.setScale(this.level.land.coast ? 1 : numScale);
       v.name.setVisible(this.level.land.coast || showNames || w.isCapital(c));
       if (this.level.land.coast) {
-        v.num.setVisible(showNames || this.threatenedIds.has(c.id));
-        v.name.setScale(showNames ? 1 : 0.82);
+        const overview = this.isOverview();
+        v.cont.setVisible(!overview || w.isCapital(c));
+        v.num.setVisible(!overview);
+        v.pips.setVisible(!overview);
+        v.flagObj?.setVisible(!overview);
+        const label = overview ? this.nameOf(c.owner) : w.isCapital(c) ? this.nameOf(c.owner) + ' · ' + c.name : c.name;
+        if (v.name.text !== label) v.name.setText(label);
+        v.name.setScale(overview ? 1.2 : 1);
+        if (c.key === 'ye' || c.key === 'yangdi') v.name.setPosition(-36, 0);
       }
       if (v.level !== c.level) { v.level = c.level; this.drawPips(v); }
       const burning = c.burnUntil > w.time;
@@ -458,7 +503,7 @@ export class GameScene extends Phaser.Scene {
     g.clear();
     const lv = v.c.level;
     if (lv <= 1) return;
-    const y = v.c.radius * 0.72;
+    const y = v.body.radius * 0.72;
     for (let i = 0; i < lv; i++) {
       const x = (i - (lv - 1) / 2) * 11;
       g.fillStyle(0xffd54a, 1).fillCircle(x, y, 4);
@@ -469,6 +514,10 @@ export class GameScene extends Phaser.Scene {
   drawArmies(time) {
     const g = this.armyG;
     g.clear();
+    if (this.level.land.coast && this.isOverview()) {
+      for (const label of this.armyLabels) label.setVisible(false);
+      return;
+    }
     let li = 0;
     const labelScale = this.scrollable ? Math.min(1.5, 1 / Math.max(0.6, this.mapZoom)) : 1;
     for (const a of this.world.armies) {
@@ -517,32 +566,9 @@ export class GameScene extends Phaser.Scene {
     for (; li < this.armyLabels.length; li++) this.armyLabels[li].setVisible(false);
   }
 
-  // ---------- 大地图辅助：全图/都城按钮、边缘告急、引导弹窗 ----------
+  // ---------- 大地图告急与引导 ----------
 
-  buildMapControls() {
-    const mw = 166;
-    const mx = W - mw - 16;
-    const btnY = HUD_BOTTOM - 38;
-
-    // 右下角两个快捷按钮：「全图」「都城」
-    this.overviewBtn = this.toHud(button(this, mx + 40, btnY, 78, 44, {
-      label: '全图', fontSize: 20, fill: 0x3b2e22, stroke: 0xe0c58a,
-      onClick: () => {
-        if (this.ended || this.paused) return;
-        if (this.isOverview()) this.setMapZoom(1);
-        else this.setMapZoom(this.minMapZoom, { x: this.mapW / 2, y: this.mapH / 2 });
-      },
-    }).setDepth(112));
-    this.capitalBtn = this.toHud(button(this, mx + mw - 40, btnY, 78, 44, {
-      label: '都城', fontSize: 20, fill: 0x3b2e22, stroke: 0xe0c58a,
-      onClick: () => { if (!this.ended && !this.paused) this.centerOnCapital(false); },
-    }).setDepth(112));
-
-    // 全图模式顶部提示胶囊
-    this.overviewPill = this.toHud(text(this, W / 2, HUD_TOP + 26, '全图 · 点任意处放大', {
-      fontSize: '20px', fontStyle: 'bold', color: '#fff3d6', backgroundColor: '#2b1d10dd', padding: { x: 16, y: 7 },
-    }).setOrigin(0.5).setDepth(112).setVisible(false));
-
+  buildMapAlert() {
     // 屏幕外告急胶囊（点击跳转）
     this.alertCity = null;
     this.alertPill = this.toHud(text(this, W / 2, HUD_TOP + 28, '', {
@@ -599,7 +625,7 @@ export class GameScene extends Phaser.Scene {
         '这一关的地图比屏幕大，可自由查看战局：',
         '• 按住自己的城拖：出兵（靠近边缘自动卷动）',
         '• 在空地上拖：移动地图',
-        '• 双指捏合 / 滚轮：缩放，点「全图」看整张图',
+        '• 双指或滚轮缩放，点总览地图进入战斗',
       ],
       buttons: [
         { label: '知道了', primary: true, onClick: () => { this.modal.destroy(); this.modal = null; this.paused = false; } },
@@ -659,8 +685,9 @@ export class GameScene extends Phaser.Scene {
     const inMap = hp.x >= 0 && hp.x <= W;
     const wp = this.worldPoint(pointer);
     // 大地图下命中区紧贴己方城池球（含金色外圈），确保点在城池旁空白陆地上拖动时能顺畅平移地图
-    const hitCity = inMap ? this.cityAt(wp.x, wp.y, this.scrollable ? 6 : 14) : null;
-    const tapCity = inMap ? (hitCity || this.cityAt(wp.x, wp.y, 12 / Math.max(0.5, this.mapZoom))) : null;
+    const overview = this.level.land.coast && this.isOverview();
+    const hitCity = inMap && !overview ? this.cityAt(wp.x, wp.y, this.scrollable ? 6 : 14) : null;
+    const tapCity = inMap && !overview ? (hitCity || this.cityAt(wp.x, wp.y, 12 / Math.max(0.5, this.mapZoom))) : null;
     if (this.skillMode && !this.scrollable) { this.castSkillAt(tapCity); return; }
     if (!this.skillMode) this.closePanel();
 
@@ -738,7 +765,8 @@ export class GameScene extends Phaser.Scene {
       const pan = this.pan;
       this.pan = null;
       if (!pan.moved) {
-        if (this.skillMode) this.castSkillAt(pan.tapCity);
+        if (this.level.land.coast && this.isOverview()) this.setMapZoom(this.battleZoom(), pan.tapWorld);
+        else if (this.skillMode) this.castSkillAt(pan.tapCity);
         else if (pan.tapCity) this.showPanel(pan.tapCity);
         else if (this.isOverview()) this.setMapZoom(1, pan.tapWorld);
       }
@@ -949,6 +977,7 @@ export class GameScene extends Phaser.Scene {
     const w = this.world;
     const s = SKILLS[kind];
     const label = this.theme.skills[kind];
+    if (this.level.land.coast && this.isOverview()) this.centerOnCapital();
     if (this.skillMode === kind) { this.setSkillMode(null); return; }
     const cd = w.cooldownLeft(w.player, kind);
     if (cd > 0) { this.toast(`${label}冷却中（${Math.ceil(cd)} 秒）`); return; }
@@ -1035,6 +1064,11 @@ export class GameScene extends Phaser.Scene {
       const label = this.toHud(text(this, x + 26, 128, '', {
         fontSize: fs.length > 5 ? '18px' : '20px', fontStyle: isMe ? 'bold' : 'normal', color: '#f4ead2',
       }).setOrigin(0, 0.5).setDepth(101));
+      if (fs.length > 12) {
+        dot.setX(x + step / 2).setRadius(16);
+        label.setX(x + step / 2).setOrigin(0.5).setFontSize(f.name.length > 1 ? 13 : 19)
+          .setColor('#ffffff').setStroke('#292442', 3);
+      }
       return { f, dot, label, last: '' };
     });
 
@@ -1144,6 +1178,7 @@ export class GameScene extends Phaser.Scene {
       const n = counts.get(f.id) || 0;
       let s = `${f.short} ${n}`;
       if (!f.alive) s = `${f.short} 灭`;
+      if (this.chips.length > 12) s = f.short;
       if (s !== chip.last) {
         chip.last = s;
         chip.label.setText(s);

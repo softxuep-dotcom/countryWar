@@ -1,4 +1,4 @@
-import { historicalMap, MINOR_STATES } from './historicalMap.js';
+import { historicalMap, MINOR_STATES, expandedMap, EXTRA_STATES } from './historicalMap.js';
 // 关卡与地图数据。
 // v0.4 闯关制：从 2 国打到 7 国，玩法和地图尺寸逐关递进。
 // - 第 1 关 赵灭中山（2 国，8 城，一屏 720×1280）：教拖线出兵、攻城、灭都即胜
@@ -292,13 +292,15 @@ const UNIFY_MAP = {
 
 // 生成第 4 关“列国争霸”：playerId 由玩家控制，其余六国由 AI 控制。
 const ATLAS = historicalMap(UNIFY_MAP);
+const EXPANDED = expandedMap(ATLAS);
 
-export function buildUnifyLevel(playerId, legacy = false) {
-  const map = legacy ? UNIFY_MAP : ATLAS;
+export function buildUnifyLevel(playerId, legacy = false, originalAtlas = false) {
+  const map = legacy ? UNIFY_MAP : originalAtlas ? ATLAS : EXPANDED;
   const me = kingdom(playerId);
   if (!me) throw new Error(`unknown kingdom ${playerId}`);
   const ordered = [me, ...KINGDOMS.filter((k) => k.id !== playerId)];
   if (!legacy) ordered.push(...MINOR_STATES);
+  if (map === EXPANDED) ordered.push(...EXTRA_STATES);
   return {
     id: 'unify',
     stageId: 'stage4',
@@ -363,12 +365,12 @@ export const STAGES = [
     id: 'stage4',
     num: 4,
     name: '列国争霸',
-    tag: '11国 · 大地图',
-    mapDesc: '2 倍大地图 · 36 座城池',
+    tag: '18国 · 大地图',
+    mapDesc: '2 倍大地图 · 51 座城池',
     unlockHint: '通关第3关解锁',
     newFeature: '选你老家对应的国 · 一统该国得专属旗',
     nextUnlockDesc: '',
-    factions: [...KINGDOMS, ...MINOR_STATES],
+    factions: [...KINGDOMS, ...MINOR_STATES, ...EXTRA_STATES],
     level: null, // 选国后由 buildUnifyLevel 生成
   },
 ];
@@ -377,8 +379,8 @@ export function stageById(id) {
   return STAGES.find((s) => s.id === id) || STAGES[0];
 }
 
-export function buildStageLevel(stageId, playerId = 'zhao', legacy = false) {
-  if (stageId === 'stage4') return buildUnifyLevel(playerId || 'qin', legacy);
+export function buildStageLevel(stageId, playerId = 'zhao', legacy = false, originalAtlas = false) {
+  if (stageId === 'stage4') return buildUnifyLevel(playerId || 'qin', legacy, originalAtlas);
   const s = stageById(stageId);
   const base = s.level;
   return {
