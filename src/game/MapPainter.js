@@ -5,8 +5,8 @@
 import { W, H, NEUTRAL } from '../config.js';
 
 const candy = {
-  qin: 0xb3a4e7, chu: 0xff9994, yan: 0x88d9ec, zhao: 0xffb16e,
-  qi: 0x9fda91, wei: 0x86b4fa, han: 0xffdc77, song: 0xffae99,
+  qin: 0x96b9ef, chu: 0xff9994, yan: 0x88d9ec, zhao: 0xffb16e,
+  qi: 0x89dfba, wei: 0xc2a5ef, han: 0xffe484, song: 0xffae99,
   zhongshan: 0xe3c190, zhou: 0xc7e78c, lu: 0xf199c4, yue: 0x70d6c4,
   ba: 0xc991ec, shu: 0x88c7f9, wey: 0xf888aa, zou: 0x76d4ad,
   teng: 0xa1a1f4, yiqu: 0xf5a3c8,
@@ -173,7 +173,13 @@ export class MapPainter {
             // 地块边界：不同主人用深线，同主人用淡线
             const right = px < w - 1 ? this.near[i + 1] : ci;
             const down = py < h - 1 ? this.near[i + w] : ci;
-            const other = right !== ci ? right : down !== ci ? down : -1;
+            let other = right !== ci ? right : down !== ci ? down : -1;
+            if (this.atlas) {
+              const left = px ? this.near[i - 1] : ci;
+              const up = py ? this.near[i - w] : ci;
+              if (left >= 0 && owners[left] !== owners[ci]) other = left;
+              if (up >= 0 && owners[up] !== owners[ci]) other = up;
+            }
             if (other >= 0) {
               const foreign = owners[other] !== owners[ci];
               const k = this.overview ? Number(foreign) : this.atlas ? (foreign ? 1 : 0.48) : (foreign ? 0.6 : 0.14);
@@ -205,8 +211,8 @@ export class MapPainter {
     ctx.save();
     ctx.scale(1 / this.scale, 1 / this.scale);
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#719e9c';
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#61ace0';
+    ctx.lineWidth = 5;
     for (const river of this.atlas.rivers) {
       ctx.beginPath();
       ctx.moveTo(...river[0]);

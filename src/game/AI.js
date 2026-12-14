@@ -136,7 +136,7 @@ export class AIController {
   needFor(t, travel) {
     const w = this.w;
     let troops = t.troops;
-    if (t.owner !== NEUTRAL && t.burnUntil <= w.time + travel) {
+    if (t.burnUntil <= w.time + travel) {
       troops = Math.min(Math.max(troops, w.capOf(t)), troops + w.prodOf(t) * travel);
     }
     return troops * w.defOf(t) - w.incomingOwn(t.id, this.id);
