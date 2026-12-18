@@ -265,28 +265,30 @@ export function mapClouds(scene,w,h) {
 }
 
 export function stickerFrame(scene,height) {
+  // Quiet jade rails leave the battlefield and the orange action in focus.
   const top=art(scene,'top',720,113,c=>{
-    c.fillStyle='#08bfa9'; c.fillRect(0,0,720,98);
-    jewel(c,1,1,718,94,['#29dfb8','#00b285','#018872','#04b2a2']);
-    pill(c,38,14,186,51,'#006244','#62e8aa');
-    pill(c,499,14,185,51,'#005c4c','#60e6b8');
-    jewel(c,260,3,200,60,['#17cbab','#00675f','#008b84']);
-    for(const x of [24,243,477,696]){
-      oval(c,x,33,15,15,'#08a58b','#ffc53d',5); curl(c,x,33,12,'#fff188');
+    c.fillStyle=grad(c,0,100,'#10575a','#0b4149','#072e3d');
+    c.fillRect(0,0,720,98);
+    c.fillStyle='#ffc975';c.fillRect(0,94,720,4);
+    c.fillStyle='#14304640';c.fillRect(0,98,720,6);
+    for (const x of [237,483]) {
+      path(c,[[x,20],[x,52]],null,'#76bab182',2);
+      path(c,[[x,28],[x+6,36],[x,44],[x-6,36]],'#efc979');
     }
-    pill(c,115,69,528,19,'#5b300b','#fff1a8',2);
+    pill(c,506,12,184,52,'#082e39','#3c797a',2);
+    pill(c,115,69,548,16,'#092b36','#669b92',2);
   });
   const base=art(scene,'base',720,190,c=>{
-    c.fillStyle='#00725f';c.fillRect(0,86,720,104);
-    for(const [x,y,r] of [[0,79,74],[87,83,53],[163,91,64],[267,87,47],[359,89,66],[460,89,47],[545,85,65],[649,96,64],[720,71,69],[5,141,56],[703,155,64]]){
-      oval(c,x,y,r,r,grad(c,y-r,r*1.6,'#88f8be','#18be85','#007764','#006c57'),milk,3);
-      oval(c,x,y+6,r-5,r-5,grad(c,y-r,r*1.3,'#5ce698','#01a477','#007760'));
-      curl(c,x,y-10,r*.61,'rgba(166,255,214,.64)');
-    }
-    c.fillStyle='#007760';c.fillRect(66,99,588,91);
-    for (const [x,y,r] of [[92,193,45],[288,202,54],[475,190,39],[644,196,46]]){
-      oval(c,x,y,r*1.36,r,grad(c,y-r,r,'#00967a','#01664c'));
-      curl(c,x,y-r*.37,r*.52,'rgba(158,255,198,.24)');
+    c.fillStyle=grad(c,68,122,'#15505a','#0b3c48','#072e3d');
+    c.fillRect(0,68,720,122);
+    c.fillStyle='#ffda89';c.fillRect(0,68,720,4);
+    for (const side of [0,720]){
+      c.save();c.translate(side,0);if(side)c.scale(-1,1);
+      for(const [x,y,r] of [[0,122,68],[45,160,44],[105,199,43]]){
+        oval(c,x,y,r,r,grad(c,y-r,r*2,'#30968c','#0c4d55'),'#7ad5bb',2);
+        curl(c,x,y-6,r*.65,'#8de4c788');
+      }
+      c.restore();
     }
   });
   const add=(x,y,k,w,h)=>scene.toHud(scene.add.image(x,y,k).setDisplaySize(w,h).setDepth(100));
@@ -307,7 +309,14 @@ export function stickerAction(btn,action) {
   const {g,label,sub,w,h,container}=btn;
   const fire=action==='fire';
   const bake=on=>art(g.scene,action+on,w,h+12,c=>{
-    jewel(c,2,1,w-4,h-1,fire?(on?['#ffda39','#ff8215','#f93706','#ffaa00']:['#ffae23','#ff6627','#df3007','#ff8a00']):jade);
+    if(fire) jewel(c,2,1,w-4,h-1,on?['#ffda39','#ff8215','#f93706','#ffaa00']:['#ffae23','#ff6627','#df3007','#ff8a00']);
+    else {
+      const primary=action==='objective';
+      pill(c,2,7,w-4,h-1,'#041e2e');
+      pill(c,2,2,w-4,h-3,primary ? grad(c,2,h,'#3ed6b0','#079b88','#057568') :
+        grad(c,2,h,'#267381','#15535f','#164452'),primary?'#ffdf8e':'#63aca9',3);
+      pill(c,8,8,w-16,h-18,null,'#e5fff029',2);
+    }
     if(action==='pause'){
       for(const x of [w/2-23,w/2+6]){
         c.save();c.translate(x,h/2+22);c.rotate(-Math.PI/2);pill(c,0,0,44,17,'#fff7b7',ink,4);c.restore();

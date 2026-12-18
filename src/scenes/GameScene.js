@@ -276,12 +276,6 @@ export class GameScene extends Phaser.Scene {
       for (const bridge of this.bridges) bridge.setVisible(!overview);
       this.mapHint.setVisible(overview);
     }
-    // 同一帧可收到多次双指事件，路宽变化不足 3% 时复用现有图形。
-    const roadZoom = Math.min(z, 1);
-    if (!overview && (wasOverview || !this.roadZoom || Math.abs(roadZoom / this.roadZoom - 1) > .03)) {
-      this.drawRoads();
-      this.roadZoom = roadZoom;
-    }
     cam.setZoom(this.baseZoom * z);
     this.fitBattleBounds(cam);
     // 保持捏合中点或鼠标下的地图位置，双指同向移动时也能平移。
@@ -410,32 +404,36 @@ export class GameScene extends Phaser.Scene {
   // ---------- 地图与城池 ----------
 
   drawRoads() {
-    const g = this.roadGraphics ??= this.toWorld(this.add.graphics().setDepth(5));
-    g.clear();
-    const roadScale = 1 / Math.min(1, this.mapZoom);
-    for (const e of this.world.edges) {
-      const A = this.world.cities[e.a];
-      const B = this.world.cities[e.b];
-      if (!e.sea) {
-        const points = this.painter.water.roads[e.id];
-        g.lineStyle(8.6 * roadScale, 0xac602d, .4).strokePoints(points);
-        g.lineStyle(6 * roadScale, 0xfff4cc, .98).strokePoints(points);
-        g.lineStyle(2.4 * roadScale, 0xffd88a, .7).strokePoints(points);
-      } else {
-        this.dashed(g, A.x, A.y, B.x, B.y, 14, 10, 3, 0xffffff, 0.6);
+    // Bake once. A pinch scales the texture without rebuilding every curve.
+    const key='world-roads';
+    if(this.textures.exists(key)) this.textures.remove(key);
+    const w=Math.ceil(this.mapW*.75), h=Math.ceil(this.mapH*.75);
+    const tex=this.textures.createCanvas(key,w,h), ctx=tex.getContext();
+    ctx.scale(w/this.mapW,h/this.mapH);
+    ctx.lineCap=ctx.lineJoin='round';
+    ctx.beginPath();
+    for (const edge of this.world.edges) {
+      if (edge.sea) continue;
+      const points=this.painter.water.roads[edge.id];
+      ctx.moveTo(points[0].x,points[0].y);
+      for (const p of points) ctx.lineTo(p.x,p.y);
+    }
+    for (const [width,color] of [[10,'#90522e66'],[7,'#fff3cf'],[3,'#ffdf9b']]) {
+      ctx.lineWidth=width; ctx.strokeStyle=color; ctx.stroke();
+    }
+    ctx.beginPath();
+    for(const e of this.world.edges) if(e.sea) {
+      const a=this.world.cities[e.a],b=this.world.cities[e.b];
+      const dx=(b.x-a.x)/e.len,dy=(b.y-a.y)/e.len;
+      for(let d=0;d<e.len;d+=24){
+        const end=Math.min(d+14,e.len);
+        ctx.moveTo(a.x+d*dx,a.y+d*dy);
+        ctx.lineTo(a.x+end*dx,a.y+end*dy);
       }
     }
-  }
-
-  dashed(g, x1, y1, x2, y2, dash, gap, width, color, alpha) {
-    const len = Math.hypot(x2 - x1, y2 - y1);
-    const dx = (x2 - x1) / len;
-    const dy = (y2 - y1) / len;
-    g.lineStyle(width, color, alpha);
-    for (let s = 0; s < len; s += dash + gap) {
-      const e = Math.min(len, s + dash);
-      g.lineBetween(x1 + dx * s, y1 + dy * s, x1 + dx * e, y1 + dy * e);
-    }
+    ctx.lineWidth=4;ctx.strokeStyle='#ffffffca';ctx.stroke();
+    tex.refresh();
+    this.roadGraphics=this.toWorld(this.add.image(0,0,key).setOrigin(0).setDisplaySize(this.mapW,this.mapH).setDepth(5));
   }
 
   createLandmarks() {
@@ -467,9 +465,9 @@ export class GameScene extends Phaser.Scene {
     this.sites = sites;
     this.regionNames = this.level.factions.map(f=>({
       id:f.id,
-      tag:this.toWorld(text(this,0,0,this.nameOf(f.id),{fontSize:'49px',fontStyle:'bold',resolution:2,
-        stroke:Phaser.Display.Color.IntegerToColor(f.color).darken(55).rgba,strokeThickness:13
-      }).setOrigin(.5).setDepth(6).setAlpha(.96))
+      tag:this.toWorld(text(this,0,0,this.nameOf(f.id),{fontSize:'44px',fontStyle:'bold',resolution:2,
+        stroke:Phaser.Display.Color.IntegerToColor(f.color).darken(55).rgba,strokeThickness:10
+      }).setOrigin(.5).setDepth(6).setAlpha(.68))
     }));
   }
 
@@ -479,7 +477,7 @@ export class GameScene extends Phaser.Scene {
     const box = (x,y,w,h) => ({x,y,w:w/2,h:h/2});
     const overlap = (a,skip) => used.reduce((sum,b)=>b===skip ? sum : sum+
       Math.max(0,a.w+b.w-Math.abs(a.x-b.x))*Math.max(0,a.h+b.h-Math.abs(a.y-b.y)),0);
-    const views = this.cityViews.filter(v=>v.cont.visible);
+    const views = this.cityViews.filter(v=>!overview || this.world.isCapital(v.c));
     for (const v of views) {
       const k=v.cont.scaleX, r=v.body.radius;
       v.area = box(v.c.x,v.c.y-6*k,(r*2+12)*k,(r*2+18)*k);
@@ -610,6 +608,9 @@ export class GameScene extends Phaser.Scene {
     const iconScale = !this.scrollable ? (this.stageId==='stage1' ? 1.48 : 1.18)
       : overview ? .59 / this.mapZoom
       : Math.min(1.12, .94 * this.mapZoom / this.battleZoom() + .045) / Math.min(1,this.mapZoom);
+    const cam=this.cameras.main;
+    const cx=cam.scrollX+cam.width/2, cy=cam.scrollY+cam.height/2;
+    const halfW=cam.width/(2*cam.zoom)+110*iconScale, halfH=cam.height/(2*cam.zoom)+110*iconScale;
     for (const v of this.cityViews) {
       const c = v.c;
       const effType = w.effectiveType(c);
@@ -635,13 +636,16 @@ export class GameScene extends Phaser.Scene {
           v.cont.addAt(v.flagObj, v.cont.list.length);
         }
       }
+      const visible=(!overview || w.isCapital(c)) && Math.abs(c.x-cx)<halfW && Math.abs(c.y-cy)<halfH;
+      if(v.cont.visible!==visible) v.cont.setVisible(visible);
+      if(v.cont.scaleX!==iconScale) v.cont.setScale(iconScale);
+      if (!visible && this.layoutZoom===this.mapZoom) continue;
       const shown = Math.floor(c.troops);
       if (shown !== v.shown) {
         v.shown = shown;
         v.num.setText(String(shown));
         v.plate.setDisplaySize(Math.max(v.num.width+16,effType==='capital'?58:50),effType==='capital'?38:34);
       }
-      v.cont.setScale(iconScale);
       if (v.face.scaleX !== .5 || v.face.scaleY !== .5) v.face.setScale(.5);
       const mine = c.owner===me;
       const alive = !overview && !this.paused;
@@ -665,7 +669,6 @@ export class GameScene extends Phaser.Scene {
           v.face.setAngle(mood==='wild' ? -9 : 0);
           v.mood = mood;
         }
-        v.cont.setVisible(!overview || w.isCapital(c));
         v.num.setVisible(!overview);
         v.plate.setVisible(!overview);
         v.pips.setVisible(!overview);
@@ -737,6 +740,9 @@ export class GameScene extends Phaser.Scene {
     const labelScale = this.scrollable ? Math.min(1.5, 1 / Math.max(0.6, this.mapZoom)) : 1;
     for (const a of this.world.armies) {
       const p = this.world.armyPos(a);
+      const view=this.cameras.main.worldView, margin=110/this.mapZoom;
+      if (a.owner!==this.world.player && (p.x<view.left-margin || p.x>view.right+margin ||
+          p.y<view.top-margin || p.y>view.bottom+margin)) continue;
       const from = this.world.cities[a.path[a.seg]];
       const to = this.world.cities[a.path[a.seg + 1]];
       let dx = to.x - from.x;
@@ -860,7 +866,6 @@ export class GameScene extends Phaser.Scene {
 
   setupInput() {
     this.glide = null;
-    this.roadZoom = null;
     this.focus = 0;
     this.input.on('pointerdown', (p, over) => {
       this.glide = null;
@@ -958,7 +963,7 @@ export class GameScene extends Phaser.Scene {
     if (!pointer.isDown) { this.resetGesture(); return; }
     this.lastPointer = pointer;
     const hp = this.hudPoint(pointer);
-    if (!gesture.moved && Math.hypot(hp.x - gesture.sx, hp.y - gesture.sy) < 13) return;
+    if (!gesture.moved && Math.hypot(hp.x - gesture.sx, hp.y - gesture.sy) < 8) return;
     gesture.moved = true;
     if (this.drag) {
       this.trackOrder(pointer, hp);
@@ -1013,7 +1018,7 @@ export class GameScene extends Phaser.Scene {
     if (gesture?.id !== pointer.id) return;
     const hp = this.hudPoint(pointer);
     if (!this.inBattleArea(hp)) { this.resetGesture(); return; }
-    const moved = gesture.moved || Math.hypot(hp.x - gesture.sx, hp.y - gesture.sy) >= 13;
+    const moved = gesture.moved || Math.hypot(hp.x - gesture.sx, hp.y - gesture.sy) >= 8;
     if (this.pan) {
       const pan = this.pan;
       this.pan = null;
@@ -1373,10 +1378,11 @@ export class GameScene extends Phaser.Scene {
     }).setOrigin(.5).setShadow(1,3,'#15233788',2).setDepth(101));
     const country = this.nameOf(this.world.player)+'国';
     const name = heading(165,39,country,country.length>2 ? 28 : 35);
-    this.clockText = heading(W/2,35,'0:00');
+    this.clockText = heading(W/2,36,'0:00',36);
     this.goldText = heading(W-56,39,'').setOrigin(1,.5);
     this.mapHint = heading(W/2,0,'点按地图，放大作战',26).setVisible(false);
     this.shareG = this.toHud(this.add.graphics().setDepth(101));
+    this.lastSecond=-1;
     this.shareKey = '';
     const by=1209;
     const control=(x,w,label,action,onClick)=>{
@@ -1406,7 +1412,7 @@ export class GameScene extends Phaser.Scene {
     ]).setDepth(125).setVisible(false));
     const fixed=[plate.upper,plate.king,plate.coin,name,this.clockText,this.goldText,this.shareG].map(o=>[o,o.y]);
     this.placeBattleHud=()=>{
-      safe.clear().fillStyle(0x007760).fillRect(0,H+this.bottomOffset-2,W,362);
+      safe.clear().fillStyle(0x072e3d).fillRect(0,H+this.bottomOffset-2,W,362);
       plate.upper.safeSky?.setY(this.topOffset+2);
       this.mapHint.setY(this.hudTop+50);
       for(const [o,y] of fixed) o.setY(this.topOffset+y);
@@ -1505,19 +1511,22 @@ export class GameScene extends Phaser.Scene {
     if (String(coins)!==this.goldText.text) {
       this.goldText.setText(String(coins)).setFontSize(coins>=10000 ? 26 : 35);
     }
-    this.clockText.setText(fmtTime(w.time));
+    if (this.lastSecond !== Math.floor(w.time)) {
+      this.lastSecond=Math.floor(w.time);
+      this.clockText.setText(fmtTime(w.time));
+    }
     if (this.shareKey !== this.painter.revision) {
       this.shareKey = this.painter.revision;
       const counts=w.shares(), g=this.shareG;
       g.clear();
       let x=120;
       for (const id of [...this.level.factions.map(f=>f.id),NEUTRAL]) {
-        const sw=518*(counts.get(id)||0)/w.cities.length;
+        const sw=538*(counts.get(id)||0)/w.cities.length;
         if (!sw) continue;
-        g.fillStyle(this.colorOf(id)).fillRect(x,73,sw,11);
+        g.fillStyle(this.colorOf(id)).fillRect(x,72,sw,10);
         x+=sw;
       }
-      g.fillStyle(0xffffff,.4).fillRect(120,73,518,3);
+      g.fillStyle(0xffffff,.4).fillRect(120,72,538,2);
     }
 
     if (this.features.fire) {
