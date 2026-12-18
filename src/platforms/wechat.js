@@ -69,8 +69,14 @@ export function createWechatPlatform(api, ids = {}, timeoutMs = 120000) {
     },
 
     supportsShare() { return typeof api?.shareAppMessage === 'function'; },
-    share(title) {
-      try { api.shareAppMessage({ title }); return true; } catch { return false; }
+    onChallenge(receive) {
+      const accept = (opts) => receive(opts?.query?.duel);
+      try { accept(api?.getLaunchOptionsSync?.()); } catch { /* 旧基础库 */ }
+      api?.onShow?.(accept);
+    },
+    share(title, query, imageUrl) {
+      try { api.shareAppMessage({ title, query, ...(imageUrl ? { imageUrl } : {}) }); return 'opened'; }
+      catch { return 'failed'; }
     },
     // 右上角菜单的转发
     enableShare(title) {

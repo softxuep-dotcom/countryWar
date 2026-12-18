@@ -1,7 +1,6 @@
 // 广告调度。广告位编号见 docs/screens.md：
 // ① revive 援军复活  ② start 开局加兵  ③ fire 急用火攻  ④ between 局间插屏  ⑤ double 刀币翻倍  ⑥ shop 看广告解锁
-// 网页版（GitHub Pages 试玩）没有真广告，画一个“占位广告”走通流程；微信版调真实的激励视频 / 插屏。
-// 每次展示和发奖都记进本地统计（设置面板里能看到），用来判断哪个广告位最有人点。
+// 只有显式调试模式显示网页模拟广告，未配置真实广告位时不展示入口。
 import { Platform } from '../platform.js';
 import { ADS } from '../config.js';
 import { loadProfile, updateProfile, recordAd } from '../save.js';
@@ -15,10 +14,11 @@ export const AD_NAMES = {
 const isWeb = () => Platform.portal === 'web';
 
 // 激励视频入口是否显示（微信版没配广告位 ID 时隐藏）
-export const rewardedAvailable = () => isWeb() || Platform.supportsRewarded();
+export const rewardedAvailable = () => Platform.supportsRewarded();
 
 // 看激励视频：看完返回 true（才发奖励），取消 / 失败返回 false
 export async function showRewarded(scene, placement) {
+  if (!rewardedAvailable()) return false;
   recordAd(placement, 'shown');
   const ok = isWeb() ? await placeholder(scene, placement, true) : await Platform.rewardedAd();
   if (ok) recordAd(placement, 'rewarded');
@@ -30,7 +30,7 @@ export async function maybeInterstitial(scene) {
   const p = loadProfile();
   if (p.games <= ADS.interstitialMinGames) return false; // 前两局不放
   if (Date.now() - p.lastInterstitial < ADS.interstitialGapMs) return false;
-  if (!isWeb() && !Platform.supportsInterstitial()) return false;
+  if (!Platform.supportsInterstitial()) return false;
   updateProfile((q) => { q.lastInterstitial = Date.now(); });
   recordAd('between', 'shown');
   return isWeb() ? placeholder(scene, 'between', false) : Platform.interstitialAd();

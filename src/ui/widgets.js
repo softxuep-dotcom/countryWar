@@ -2,6 +2,7 @@ import { FONT, W, H } from '../config.js';
 import { unlockAllStages } from '../save.js';
 import { buttonTexture, creamPanel, dialogFrame } from './jade.js';
 import { mascot } from './mascots.js';
+import { cue } from '../audio.js';
 
 export { creamPanel };
 
@@ -64,6 +65,7 @@ export function button(scene, x, y, w, h, opts) {
     event?.stopPropagation?.();
     release();
     if (pointer.wasCanceled) return;
+    cue('tap');
     onClick?.();
   });
   const api = {
@@ -165,7 +167,30 @@ export function toast(scene,s,ms=1600,y=H-220) {
   return tip;
 }
 
-// In-game symbols use the same ball and crown as the battle map.
+// 捷报的光芒、纸花只在结算时生成，退出弹窗即清理。
+function celebration(scene,x,y,depth,push) {
+  const rays=push(scene.add.graphics().setPosition(x,y).setDepth(depth));
+  const tau=Math.PI*2;
+  for (let i=0;i<20;i++) {
+    const a=i*tau/20, r=i%2?167:205;
+    rays.fillStyle(i%2?0xffc836:0xfff2a4,i%2?.19:.28)
+      .fillTriangle(0,0,Math.cos(a-.086)*r,Math.sin(a-.086)*r,Math.cos(a+.086)*r,Math.sin(a+.086)*r);
+  }
+  if (globalThis.window?.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  scene.tweens.add({targets:rays,angle:360,duration:38000,repeat:-1});
+  rays.once('destroy',()=>scene.tweens.killTweensOf(rays));
+  const colors=[0xffd34d,0xff835a,0x5cecc6,0xfff8ac];
+  for (let i=0;i<24;i++) {
+    const side=i%2?1:-1;
+    const flake=push(scene.add.rectangle(x+side*68,y+22,9+i%4,16+i%5,colors[(i+(i>>2))%4]).setDepth(depth));
+    scene.tweens.add({targets:flake,x:x+side*(152+(i*43)%220),duration:1380,ease:'Cubic.Out',delay:16*i});
+    scene.tweens.add({targets:flake,y:y-42-(i*23)%108,duration:270+i%5*40,ease:'Quad.Out',delay:16*i,onComplete:()=>{
+      scene.tweens.add({targets:flake,y:y+600,duration:980,ease:'Quad.In'});
+    }});
+    scene.tweens.add({targets:flake,angle:side*(550+21*i),alpha:0,duration:1550,delay:16*i});
+    flake.once('destroy',()=>scene.tweens.killTweensOf(flake));
+  }
+}
 function crest(scene, x, y, win, depth) {
   const base=scene.add.graphics();
   const color=scene.colorOf(scene.world.player);
@@ -187,7 +212,8 @@ function crest(scene, x, y, win, depth) {
 
 // Text and buttons are laid out together so long notices remain inside the safe area.
 export function showModal(scene, {
-  title, tone='gold', lines=[], buttons=[], width=580, depth=200, stats=[], result=null, guide=false,
+  title, tone='gold', lines=[], buttons=[], width=580, depth=200, stats=[], result=null, guide=false, switches=[],
+  earnings=0, rewardDetail='',
 }) {
   const objects=[];
   const push=obj=>{objects.push(obj);return obj;};
@@ -204,8 +230,8 @@ export function showModal(scene, {
   const items=buttons.map(b=>Array.isArray(b)?{label:b[0],onClick:b[1]}:b);
   const gap=15;
   const bh=items.length>4?77:84;
-  const footerH=items.length*(bh+gap)-gap+40;
-  const bodyStart=stats.length?207:96;
+  const footerH=items.length*(bh+gap)-gap+40+(switches.length ? 110 : 0);
+  const bodyStart=(stats.length?207:96)+(earnings>0 ? 105 : 0);
   const parts=lines.map((line,i)=>{
     const emphasis = line.startsWith('刀币') || line.startsWith('本关刀币');
     const detail=push(text(scene,guide?x+104:W/2,0,line,{
@@ -227,6 +253,7 @@ export function showModal(scene, {
   const bodyH=parts.length?rawHeight*scale+19:0;
   const ph=bodyStart+bodyH+footerH;
   const top=Math.round((H-ph+crestH)/2);
+  if(result==='win') celebration(scene,W/2,top-79,depth,push);
   if(result) push(crest(scene,W/2,top-79,result==='win',depth+1));
   dialogFrame(g,x,top,width,ph,tone);
   titleT.y=top+21;
@@ -243,6 +270,28 @@ export function showModal(scene, {
       if(v.width>sw-12) v.setScale((sw-12)/v.width);
     }
   }
+  if (earnings>0) {
+    const cy=top+248;
+    g.fillStyle(0x98522b).fillRoundedRect(x+32,cy-46,width-64,94,26);
+    g.fillStyle(0xffd879).fillRoundedRect(x+35,cy-43,width-70,87,24);
+    g.fillStyle(0xfff2af).fillRoundedRect(x+39,cy-39,width-78,34,18);
+    const coin=push(scene.add.image(x+85,cy,'royal-items',4).setDisplaySize(76,76).setDepth(depth+2));
+    scene.tweens.add({targets:coin,angle:{from:-40,to:8},ease:'Back.Out',duration:530});
+    coin.once('destroy',()=>scene.tweens.killTweensOf(coin));
+    const amount=push(text(scene,x+132,cy,'+'+earnings,{
+      fontSize:'47px',fontStyle:'bold',color:'#fffdeb',stroke:'#99400a',strokeThickness:8,
+    }).setDepth(depth+2).setOrigin(0,.5));
+    amount.setScale(Math.min(1,155/amount.width));
+    const rewardLabel=push(text(scene,x+width-59,cy-(rewardDetail?16:0),'获得刀币',{
+      fontSize:'27px',fontStyle:'bold',color:'#793614',
+    }).setDepth(depth+2).setOrigin(1,.5));
+    if (rewardDetail) {
+      const detail=push(text(scene,rewardLabel.x,cy+18,rewardDetail,{
+        fontSize:'22px',fontStyle:'bold',color:'#983e13',
+      }).setDepth(depth+2).setOrigin(1,.5));
+      detail.setScale(Math.min(1,(width-344)/detail.width));
+    }
+  }
   let y=top+bodyStart;
   for (const {detail,mark} of parts) {
     detail.setScale(scale);
@@ -255,6 +304,22 @@ export function showModal(scene, {
     y+=detail.displayHeight+rowGap*scale;
   }
   y=top+ph-footerH;
+  if (switches.length) {
+    const sw=(width-82)/switches.length;
+    switches.forEach(({label,enabled,toggle},i)=>{
+      const variant=()=>enabled?'jade':'muted';
+      const b=push(button(scene,x+41+(i+.5)*sw,y+42,sw-10,84,{
+        label,sub:enabled?'已开启':'已关闭',fontSize:27,subSize:21,variant:variant(),
+        onClick:()=>{
+          enabled=!enabled;
+          toggle(enabled);
+          b.draw(variant());
+          b.sub.setText(enabled?'已开启':'已关闭');
+        }
+      }).setDepth(depth+3));
+    });
+    y+=110;
+  }
   const made=items.map(it=>{
     const variant=it.variant || (it.primary?'orange':it.ad?'jade':'teal');
     const btn=push(button(scene,W/2,y+bh/2,width-106,bh,{
@@ -292,8 +357,9 @@ export function coinBadge(scene,x,y,amount,depth=50) {
   return {setValue,text:t,g,coin};
 }
 
-// 调试入口：点击左上角 1 次解锁全部关卡（区域位于设置/返回按钮上方，避免误触）
+// 仅显式开启的开发调试会话允许跳关。
 export function attachUnlockCorner(scene, onUnlock) {
+  if (!import.meta.env.DEV || new URLSearchParams(globalThis.location?.search || '').get('debug') !== '1') return;
   const zone = scene.add.zone(44, 30, 88, 60).setDepth(500).setInteractive({ useHandCursor: true });
   scene.toHud?.(zone);
   zone.on('pointerdown', (p, lx, ly, ev) => {

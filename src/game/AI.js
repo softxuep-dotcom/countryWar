@@ -1,20 +1,20 @@
 // AI 势力：会守都城、会主动打人（包括玩家和其他 AI）、会集结兵力、会升级，难的还会用火攻。
 // 针对原作差评"AI 太被动、不会打你"。
 
-import { CITY_TYPES, NEUTRAL, SKILLS } from '../config.js';
+import { NEUTRAL, SKILLS } from '../config.js';
 
 export const AI_PRESETS = {
   easy: {
     thinkMin: 2.8, thinkMax: 4.5, margin: 1.5, playerBias: 0.6, neutralBias: 1.4,
-    econ: 0.3, minAttack: 10, firstDelay: 5, maxHops: 2, useFire: false, hostileStart: 0.25, hostileRamp: 300,
+    econ: 0.3, minAttack: 10, firstDelay: 5, useFire: false, hostileStart: 0.25, hostileRamp: 300,
   },
   normal: {
     thinkMin: 1.8, thinkMax: 3.0, margin: 1.3, playerBias: 1.0, neutralBias: 1.15,
-    econ: 0.45, minAttack: 8, firstDelay: 3, maxHops: 3, useFire: false, hostileStart: 0.25, hostileRamp: 300,
+    econ: 0.45, minAttack: 8, firstDelay: 3, useFire: false, hostileStart: 0.25, hostileRamp: 300,
   },
   hard: {
     thinkMin: 1.2, thinkMax: 2.2, margin: 1.2, playerBias: 1.15, neutralBias: 1.0,
-    econ: 0.55, minAttack: 8, firstDelay: 2, maxHops: 3, useFire: true, hostileStart: 0.25, hostileRamp: 300,
+    econ: 0.55, minAttack: 8, firstDelay: 2, useFire: true, hostileStart: 0.25, hostileRamp: 300,
   },
 };
 
@@ -46,62 +46,73 @@ export class AIController {
     const t = this.w.time;
     this.playerBiasNow = this.p.playerBias * Math.min(1, this.p.hostileStart + t / this.p.hostileRamp);
     this.marginNow = Math.max(1.05, this.p.margin - Math.max(0, t - 180) / 500);
-    if (this.defend()) return;
-    if (this.rng() < this.p.econ) this.tryUpgrade();
-    if (this.p.useFire && this.rng() < 0.3) this.tryFire();
-    if (this.attack()) return;
-    if (this.combinedAttack()) return;
-    this.consolidate();
+    const mine = this.mine();
+    // 先为前线分配援兵，避免只要能进攻就永远不补防。
+    this.reinforce(mine);
+    if (this.w.level.features?.upgrade !== false && this.rng() < this.p.econ) this.tryUpgrade();
+    if (this.p.useFire && this.w.level.features?.fire !== false && this.rng() < 0.3) this.tryFire();
+    this.attack(mine);
   }
 
   mine() { return this.w.citiesOf(this.id); }
 
-  // 边境城留守兵力：周围敌军越多留得越多，都城多留
-  // exclude：正要进攻的目标不算威胁（打下来威胁就没了，否则攻都城时会一直不敢出手）
-  keepFor(c, exclude = -1) {
+  // 敌方边境城集结的援军也算威胁。进攻时只略过这次准备攻下的目标。
+  pressure(c, exclude = -1) {
     const w = this.w;
     let threat = 0;
     for (const { to } of w.adj[c.id]) {
       if (to === exclude) continue;
       const n = w.cities[to];
-      if (n.owner !== c.owner && n.owner !== NEUTRAL && w.isHostile(c.owner, n.owner)) threat = Math.max(threat, n.troops);
+      if (n.owner === NEUTRAL || !w.isHostile(this.id, n.owner)) continue;
+      threat = Math.max(threat, n.troops + w.incomingOwn(to, n.owner));
     }
-    let keep = 2 + threat * 0.45;
-    if (w.isCapital(c)) keep = 4 + threat * 0.7;
-    return Math.min(keep, c.troops * 0.75);
+    return threat / w.defOf(c);
   }
 
-  // 有敌军来袭且守不住：从相邻己方城调兵
-  defend() {
+  available(c, exclude = -1) {
     const w = this.w;
-    const me = this.id;
-    let worst = null;
-    for (const c of this.mine()) {
-      const inc = w.incomingHostile(c.id, me);
-      if (inc <= 0) continue;
-      const deficit = inc - (c.troops + w.incomingOwn(c.id, me)) * w.defOf(c);
-      if (deficit <= -2) continue;
-      const score = deficit * (w.isCapital(c) ? 3 : 1);
-      if (!worst || score > worst.score) worst = { c, deficit, score };
+    const base = w.isCapital(c) ? 6 : 2;
+    const reserve = this.pressure(c, exclude) * (w.isCapital(c) ? 0.85 : 0.6);
+    const underAttack = w.incomingHostile(c.id, this.id) / w.defOf(c);
+    return Math.max(0, Math.floor(c.troops - base - Math.max(reserve, underAttack)));
+  }
+
+  reinforce(mine) {
+    const w = this.w;
+    const fronts = [];
+    for (const c of mine) {
+      const incoming = w.incomingHostile(c.id, this.id);
+      const threat = this.pressure(c);
+      if (!incoming && !threat) continue;
+      const defended = c.troops + w.incomingOwn(c.id, this.id);
+      const urgent = incoming > 0 && incoming / w.defOf(c) + 2 > defended;
+      const desired = Math.max(incoming / w.defOf(c) + 4, threat * 0.85 + 2);
+      const need = Math.min(w.reinforcementRoom(c), Math.ceil(desired - defended));
+      if (need < (urgent ? 1 : 6)) continue;
+      const score = (urgent ? 200 : 0) + need * (w.isCapital(c) ? 2 : 1);
+      fronts.push({ c, need, score, urgent });
     }
-    if (!worst) return false;
-    const target = worst.c;
-    const helpers = w.adj[target.id]
-      .map((n) => w.cities[n.to])
-      .filter((n) => n.owner === me && n.troops > 4 && w.incomingHostile(n.id, me) < n.troops * 0.5)
-      .sort((a, b) => b.troops - a.troops);
-    let need = worst.deficit / w.defOf(target) + 4;
-    let sent = false;
-    for (const h of helpers) {
-      if (need <= 0) break;
-      const amount = Math.min(Math.floor(h.troops * 0.7), Math.ceil(need));
-      if (amount < 2) continue;
-      if (w.send(me, [h.id, target.id], amount)) {
-        need -= amount;
-        sent = true;
+    if (!fronts.length) return;
+
+    // 不从同样缺兵的前线抽调，避免两座城来回对调。断路的城不参与。
+    const pending = new Set(fronts.map(f => f.c.id));
+    const sources = mine.filter(c => !pending.has(c.id) && !w.incomingHostile(c.id, this.id));
+    for (const f of fronts.sort((a, b) => b.score - a.score)) {
+      const helpers = [];
+      for (const src of sources) {
+        const avail = Math.min(this.available(src), Math.floor(src.troops * 0.7));
+        if (avail < (f.urgent ? 2 : 5)) continue;
+        const path = w.findPath(this.id, src.id, f.c.id);
+        if (path) helpers.push({ path, avail, travel: w.travelTime(path) });
       }
+      if (!helpers.length) continue;
+      for (const h of helpers.sort((a, b) => a.travel - b.travel || b.avail - a.avail)) {
+        const army = w.send(this.id, h.path, Math.min(f.need, h.avail));
+        if (army) f.need -= army.count;
+        if (f.need <= 0) break;
+      }
+      break;
     }
-    return sent;
   }
 
   // 从 src 出发、只经过己方城，能打到的所有非己方城
@@ -109,19 +120,16 @@ export class AIController {
     const w = this.w;
     const me = this.id;
     const prev = new Map([[srcId, -1]]);
-    const depth = new Map([[srcId, 0]]);
     const queue = [srcId];
     const out = [];
     for (let qi = 0; qi < queue.length; qi++) {
       const cur = queue[qi];
-      const d = depth.get(cur);
       for (const { to } of w.adj[cur]) {
         if (prev.has(to)) continue;
         prev.set(to, cur);
-        depth.set(to, d + 1);
         const c = w.cities[to];
         if (c.owner === me) {
-          if (d + 1 < this.p.maxHops) queue.push(to);
+          queue.push(to);
         } else {
           const path = [to];
           for (let p = cur; p !== -1; p = prev.get(p)) path.push(p);
@@ -135,109 +143,95 @@ export class AIController {
   // 估算打下目标需要多少兵（到达时）
   needFor(t, travel) {
     const w = this.w;
-    let troops = t.troops;
-    if (t.burnUntil <= w.time + travel) {
-      troops = Math.min(Math.max(troops, w.capOf(t)), troops + w.prodOf(t) * travel);
-    }
-    return troops * w.defOf(t) - w.incomingOwn(t.id, this.id);
+    const growth = Math.max(0, travel - Math.max(0, t.burnUntil - w.time)) * w.prodOf(t);
+    const troops = Math.min(w.capOf(t), t.troops + growth + w.incomingOwn(t.id, t.owner));
+    return Math.max(1, troops * w.defOf(t)) - w.incomingOwn(t.id, this.id);
   }
 
-  valueOf(t) {
+  // 最后两国争夺通往都城的要道。只缓存道路距离，实际能否借道仍以每次出征时的归属为准。
+  duelDistances() {
+    const w = this.w;
+    if (w.level.stageId !== 'stage4') return null;
+    let rival = null;
+    for (const f of w.factions.values()) {
+      if (!f.alive || f.id === this.id) continue;
+      if (rival) return null;
+      rival = f;
+    }
+    if (!rival || rival.capital < 0) return null;
+    if (this.duelCapital === rival.capital) return this.distances;
+    const distance = new Int16Array(w.cities.length).fill(-1);
+    const queue = [rival.capital];
+    distance[rival.capital] = 0;
+    for (const id of queue) {
+      for (const { to } of w.adj[id]) {
+        if (distance[to] >= 0) continue;
+        distance[to] = distance[id] + 1;
+        queue.push(to);
+      }
+    }
+    this.duelCapital = rival.capital;
+    this.distances = distance;
+    return distance;
+  }
+
+  valueOf(t, distance) {
     const w = this.w;
     let v = w.typeOf(t).value;
-    if (t.owner === w.player) v *= this.playerBiasNow ?? this.p.playerBias;
+    if (t.owner === w.player) {
+      v *= this.playerBiasNow ?? this.p.playerBias;
+      // 大混战里分散多国围攻玩家的压力，仍会抓落单的城；决战恢复正常。
+      if (w.level.stageId === 'stage4' && !distance) v *= 0.55;
+    }
     if (t.owner === NEUTRAL) v *= this.p.neutralBias;
     if (w.isCapital(t)) v *= 2.5; // 能灭国就灭国
+    if (distance) v *= 2 ** -distance[t.id];
     return v;
   }
 
-  attack() {
+  // 每座城只做一次己方路网搜索，单城出击与跨城联攻共用同一批路径。
+  attack(mine) {
     const w = this.w;
-    const me = this.id;
-    let best = null;
-    for (const src of this.mine()) {
-      if (src.troops < this.p.minAttack) continue;
-      for (const { target: t, path } of this.reachable(src.id)) {
-        if (!w.isHostile(me, t.owner)) continue;
-        const avail = Math.floor(src.troops - this.keepFor(src, t.id));
-        if (avail < 3) continue;
-        const travel = w.travelTime(path);
-        const need = this.needFor(t, travel);
-        if (need <= 0) continue;
-        if (avail < need * this.marginNow + 1) continue;
-        const score = this.valueOf(t) / (need + 6 + travel * 1.5);
-        if (!best || score > best.score) {
-          best = { score, path, count: Math.min(avail, Math.ceil(need * this.marginNow) + 2) };
-        }
-      }
-    }
-    if (!best) return false;
-    return !!w.send(me, best.path, best.count);
-  }
-
-  // 单城打不下：几座相邻己方城一起打同一个目标
-  combinedAttack() {
-    const w = this.w;
-    const me = this.id;
+    const distance = this.duelDistances();
+    // 决战多带一批驻军，减少刚占下就被反夺的消耗战。
+    const margin = this.marginNow + (distance ? 0.6 : 0);
     const groups = new Map();
-    for (const src of this.mine()) {
-      for (const { to, edge } of w.adj[src.id]) {
-        const t = w.cities[to];
-        if (t.owner === me || !w.isHostile(me, t.owner)) continue;
-        const avail = Math.floor(src.troops - this.keepFor(src, to));
+    for (const src of mine) {
+      if (src.troops < this.p.minAttack) continue;
+      for (const { target, path } of this.reachable(src.id)) {
+        if (!w.isHostile(this.id, target.owner)) continue;
+        const avail = this.available(src, target.id);
         if (avail < 4) continue;
-        let g = groups.get(to);
-        if (!g) groups.set(to, (g = { t, parts: [], total: 0, travel: 0 }));
-        g.parts.push({ src, avail });
-        g.total += avail;
-        g.travel = Math.max(g.travel, edge.len / 80);
+        if (!groups.has(target)) groups.set(target, []);
+        groups.get(target).push({ path, avail, travel: w.travelTime(path) });
       }
     }
     let best = null;
-    for (const g of groups.values()) {
-      if (g.parts.length < 2) continue;
-      const need = this.needFor(g.t, g.travel);
-      if (need <= 0 || g.total < need * this.marginNow + 2) continue;
-      const score = this.valueOf(g.t) / (need + 6);
-      if (!best || score > best.score) best = { ...g, need, score };
-    }
-    if (!best) return false;
-    let remaining = Math.ceil(best.need * this.marginNow) + 3;
-    for (const { src, avail } of best.parts.sort((a, b) => b.avail - a.avail)) {
-      if (remaining <= 0) break;
-      const n = Math.min(avail, remaining);
-      if (w.send(me, [src.id, best.t.id], n)) remaining -= n;
-    }
-    return true;
-  }
-
-  // 后方城把兵送往压力最大的前线
-  consolidate() {
-    const w = this.w;
-    const me = this.id;
-    const mine = this.mine();
-    const fronts = mine.filter((c) => w.isFrontline(c));
-    if (!fronts.length) return false;
-    const pressure = (c) => {
-      let s = 0;
-      for (const { to } of w.adj[c.id]) {
-        const n = w.cities[to];
-        if (n.owner !== me) s += n.owner === NEUTRAL ? n.troops * 0.3 : n.troops;
+    for (const [target, parts] of groups) {
+      // 按抵达时间逐个加入兵源，只征用能满足胜算的最近一批。
+      parts.sort((a, b) => a.travel - b.travel || b.avail - a.avail);
+      let total = 0;
+      for (const part of parts) {
+        total += part.avail;
+        const need = this.needFor(target, part.travel);
+        if (need <= 0) break;
+        if (total < need * margin + 1) continue;
+        const score = this.valueOf(target, distance) / (need + 6 + part.travel * 1.5);
+        if (!best || score > best.score) {
+          // 敌后还有重兵时，随进攻部队多带一支驻军，避免刚攻下就被反扑。
+          const garrison = Math.min(w.capOf(target) / 3, this.pressure(target) * 0.5);
+          const count = Math.ceil(need + Math.max(garrison, need * (margin - 1))) + 2;
+          best = { parts, score, count: Math.min(total, count) };
+        }
+        break;
       }
-      return s - c.troops * 0.5;
-    };
-    for (const c of mine) {
-      if (w.isFrontline(c) || c.troops < 12) continue;
-      let best = null;
-      for (const f of fronts) {
-        const path = w.findPath(me, c.id, f.id);
-        if (!path) continue;
-        const score = pressure(f) - path.length * 4;
-        if (!best || score > best.score) best = { path, score };
-      }
-      if (best && w.send(me, best.path, Math.floor(c.troops * 0.7))) return true;
     }
-    return false;
+    if (!best) return;
+    for (const part of best.parts) {
+      const army = w.send(this.id, part.path, Math.min(part.avail, best.count));
+      if (army) best.count -= army.count;
+      if (best.count <= 0) break;
+    }
   }
 
   tryUpgrade() {

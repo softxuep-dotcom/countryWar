@@ -39,7 +39,7 @@ const STAGE1 = {
   aiStartGold: 5,
   factions: [
     { id: 'zhao', name: '赵', color: 0xe67e22 },
-    { id: 'zhongshan', name: '中山', color: 0x795548, ai: { preset: 'easy', playerBias: 0.35 } },
+    { id: 'zhongshan', name: '中山', color: 0x795548, ai: { preset: 'easy', playerBias: 0.35, firstDelay: 23 } },
   ],
   land: {
     sigma: 135,
@@ -57,7 +57,7 @@ const STAGE1 = {
     { id: 'bairen', name: '柏人', x: 450, y: 740, type: 'city', troops: 8 },
     { id: 'anyang', name: '安阳', x: 500, y: 970, type: 'granary', troops: 8 },
     { id: 'dai', name: '代', x: 200, y: 370, type: 'city', troops: 8 },
-    { id: 'quyang', name: '曲阳', x: 570, y: 540, type: 'city', owner: 'zhongshan', troops: 10 },
+    { id: 'quyang', name: '曲阳', x: 570, y: 540, type: 'city', owner: 'zhongshan', troops: 7 },
     { id: 'lingshou', name: '灵寿', x: 460, y: 330, type: 'capital', owner: 'zhongshan', troops: 20 },
   ],
   roads: [
@@ -66,8 +66,9 @@ const STAGE1 = {
     ['jingxing', 'lingshou'], ['dai', 'lingshou'], ['quyang', 'lingshou'],
   ],
   hints: [
-    { kind: 'drag', from: 'handan', to: 'bairen', text: '按住你的城，拖到相邻的城出兵' },
-    { kind: 'toast', text: '攻下中山都城「灵寿」即灭国获胜！' },
+    { kind: 'drag', path: ['handan','bairen'], text: '从橙色都城拖到灰色城池' },
+    { kind: 'link', path: ['jinyang','handan','bairen','quyang'], text: '一笔连过三座橙城，合攻敌城' },
+    { kind: 'toast', text: '攻下戴王冠的中山国都城，就能获胜' },
   ],
 };
 
@@ -83,12 +84,12 @@ const STAGE2 = {
   mapSize: { w: 720, h: 1280 },
   scrollable: false,
   features: { upgrade: true, fire: false, save: false, ads: true },
-  startGold: 25,
+  startGold: 30, // 开场即可体验第一次升级
   aiStartGold: 10,
   factions: [
     { id: 'zhao', name: '赵', color: 0xe67e22 },
-    { id: 'wei', name: '魏', color: 0x8e44ad, ai: { preset: 'easy' } },
-    { id: 'han', name: '韩', color: 0x27ae60, ai: { preset: 'easy', playerBias: 0.5 } },
+    { id: 'wei', name: '魏', color: 0x8e44ad, ai: { preset: 'easy', firstDelay: 10 } },
+    { id: 'han', name: '韩', color: 0x27ae60, ai: { preset: 'easy', playerBias: 0.5, firstDelay: 10 } },
   ],
   land: {
     sigma: 120,
@@ -101,7 +102,7 @@ const STAGE2 = {
     ],
   },
   cities: [
-    { id: 'handan', name: '邯郸', x: 360, y: 300, type: 'capital', owner: 'zhao', troops: 24 },
+    { id: 'handan', name: '邯郸', x: 360, y: 300, type: 'capital', owner: 'zhao', troops: 28 },
     { id: 'jinyang', name: '晋阳', x: 170, y: 250, type: 'city', owner: 'zhao', troops: 12 },
     { id: 'zhongshan', name: '中山', x: 570, y: 240, type: 'granary', troops: 10 },
     { id: 'jingxing', name: '井陉', x: 150, y: 450, type: 'pass', troops: 14 },
@@ -141,7 +142,7 @@ const STAGE3 = {
   mapSize: { w: 1080, h: 1460 },
   scrollable: true,
   features: { upgrade: true, fire: true, save: true, ads: true },
-  startGold: 30,
+  startGold: 35, // 新解锁的火攻可直接使用
   aiStartGold: 12,
   factions: [
     { id: 'zhao', name: '赵', color: 0xe67e22 },
@@ -202,7 +203,7 @@ const STAGE3 = {
     ['yiyang', 'xinzheng'], ['yiyang', 'nanyang'], ['nanyang', 'xinzheng'], ['xinzheng', 'tao'],
   ],
   hints: [
-    { kind: 'toast', text: '本关解锁「火攻」与大地图：空地拖动平移，双指捏合缩放' },
+    { kind: 'toast', text: '点火攻再选敌城，守军减半并停产 6 秒' },
   ],
 };
 

@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { W, H, VERSION } from '../config.js';
 import { Platform } from '../platform.js';
 import { loadProfile } from '../save.js';
+import { unlockAudio, setAudioOptions, setMusicScene, suspendAudio, resumeAudio } from '../audio.js';
+import { bindChallenges } from '../ui/duel.js';
 import { text } from '../ui/widgets.js';
 import { backdrop, crest, label } from '../ui/lobbyArt.js';
 
@@ -23,10 +25,19 @@ export class BootScene extends Phaser.Scene {
   }
 
   create() {
-
+    setAudioOptions(loadProfile());
+    setMusicScene('menu');
     if (!this.registry.get('platformReady')) {
       this.registry.set('platformReady', true);
       Platform.init();
+      bindChallenges(this.game);
+      const {canvas, events} = this.game;
+      for (const event of ['touchstart','touchend','mousedown','pointerdown']) {
+        canvas.addEventListener(event, unlockAudio, { passive:true, capture:true });
+      }
+      events.on('hidden', suspendAudio);
+      events.on('visible', resumeAudio);
+      events.once('destroy', suspendAudio);
     }
     backdrop(this);
     const logo=crest(this,W/2,356);
@@ -51,8 +62,8 @@ export class BootScene extends Phaser.Scene {
   }
 
   next() {
-    const debug = new URLSearchParams(globalThis.location?.search || '').get('play');
-    if (!loadProfile().tutorialSeen && !debug) this.scene.start('Game', { stageId: 'stage1', player: 'zhao' });
+    const debug = import.meta.env.DEV && new URLSearchParams(globalThis.location?.search || '').get('play');
+    if (!loadProfile().tutorialSeen && !debug && !this.registry.get('duel')) this.scene.start('Game', { stageId: 'stage1', player: 'zhao' });
     else this.scene.start('Menu');
   }
 }

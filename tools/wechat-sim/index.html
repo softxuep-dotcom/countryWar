@@ -65,9 +65,19 @@
     getSystemInfoSync: () => ({ windowWidth: W, windowHeight: H, screenWidth: W, screenHeight: H, pixelRatio: devicePixelRatio,
       platform: 'ios', system: 'iOS 18', SDKVersion: '3.6.0', safeArea: { top: capsule ? 44 : 0, bottom: H } }),
     getMenuButtonBoundingClientRect: () => capsule,
+    getLaunchOptionsSync: () => ({query:{duel:q.get('duel')}}),
+    createWebAudioContext: () => {
+      const ctx=new AudioContext();
+      log.push(['audio',ctx.sampleRate]);
+      return ctx;
+    },
     createCanvas() {
       const c = document.createElement('canvas');
       if (!canvasCount++) phone.prepend(c); // 第一块是屏幕画布
+      c.toTempFilePathSync = () => {
+        log.push(['card',c.width,c.height]);
+        return 'wxfile://tmp/battle-card.jpg';
+      };
       return c;
     },
     createImage: () => new Image(),
@@ -81,11 +91,14 @@
     showShareMenu: (o) => log.push(['showShareMenu', o.menus]),
     onShareAppMessage: (fn) => log.push(['onShareAppMessage', fn().title]),
     onShareTimeline: (fn) => log.push(['onShareTimeline', fn().title]),
-    shareAppMessage: (o) => log.push(['shareAppMessage', o.title]),
+    shareAppMessage: (o) => log.push(['shareAppMessage', o.title, o.query, o.imageUrl]),
     createRewardedVideoAd: (o) => fakeAd('rewarded', o.adUnitId),
     createInterstitialAd: (o) => fakeAd('interstitial', o.adUnitId),
   };
-  for (const k of ['onTouchStart', 'onTouchMove', 'onTouchEnd', 'onTouchCancel', 'onHide', 'onShow', 'onWindowResize']) wx[k] = (fn) => { hooks[k] = fn; };
+  for (const k of ['onTouchStart', 'onTouchMove', 'onTouchEnd', 'onTouchCancel', 'onHide', 'onShow', 'onWindowResize']) wx[k] = (fn) => {
+    const prev=hooks[k];
+    hooks[k]=event=>{prev?.(event);fn(event);};
+  };
   // 浏览器鼠标/触摸 → wx.onTouch*（坐标相对“手机屏幕”）
   const touch = (e, id = 0) => ({ identifier: id, clientX: e.clientX - phone.offsetLeft, clientY: e.clientY - phone.offsetTop });
   let down = false;

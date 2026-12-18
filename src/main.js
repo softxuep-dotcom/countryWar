@@ -15,7 +15,8 @@ const mini = globalThis.__LIEGUO_MINIGAME__;
 window.__game = new Phaser.Game({
   loader: { imageLoadType: 'HTMLImageElement' },
   type: mini ? (mini.webgl ? Phaser.WEBGL : Phaser.CANVAS) : Phaser.AUTO,
-  ...(mini ? { canvas: mini.canvas, context: mini.context, customEnvironment: true, audio: { noAudio: true } } : {}),
+  audio: { noAudio: true }, // 音效和乐曲共用 audio.js 的单个上下文
+  ...(mini ? { canvas: mini.canvas, context: mini.context, customEnvironment: true } : {}),
   parent: 'game',
   width: W,
   height: H,

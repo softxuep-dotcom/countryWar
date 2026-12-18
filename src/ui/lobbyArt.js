@@ -1,9 +1,10 @@
 import { W, H, ADS } from '../config.js';
-import { text, button, fitCamera, coinBadge, toast } from './widgets.js';
+import { text, button, fitCamera, coinBadge, toast, showModal } from './widgets.js';
 import { stickerFace, royalFlag } from './stickerBattle.js';
 import { mascot as paintedBall } from './mascots.js';
 import { drawSkin, flagView } from './cosmetics.js';
 import { loadProfile } from '../save.js';
+import { cue } from '../audio.js';
 import { rewardedAvailable, showRewarded } from './ads.js';
 
 const colors = { qin:0x627fdd, chu:0xff5e5b, yan:0x36caff, zhao:0xff9428, qi:0x49e890, wei:0xbc80f9, han:0xffda2c };
@@ -31,7 +32,7 @@ export function tap(scene, target, x,y,w,h, action) {
   }).on('pointerout',p=>{ if(pressed===p.id) reset(); }).on('pointerup',p=>{
     if(pressed !== p.id) return;
     reset();
-    if(!p.wasCanceled) action();
+    if(!p.wasCanceled) { cue('tap'); action(); }
   });
   return zone;
 }
@@ -150,5 +151,17 @@ export function deploy(scene,{y,ad,adX=W/2,adWidth=482,warning,onStart,objects=[
     add(label(scene,W/2,y-148,'从我方城池拖向敌城，松手派兵',27,'#225967',null));
   }
   if(warning) add(label(scene,W/2,y-90,warning,23,'#fff1bf','#7c3425'));
-  add(button(scene,W/2,y,512,106,{label:'出 征',fontSize:46,variant:'orange',onClick:()=>{if(!busy) onStart(bonus);}}));
+  add(button(scene,W/2,y,512,106,{label:'出 征',fontSize:46,variant:'orange',onClick:()=>{
+    if (busy) return;
+    busy=true;
+    if (!warning) return onStart(bonus);
+    const modal=showModal(scene,{
+      title:'开始新战役？',tone:'red',depth:450,
+      lines:[warning,'之前的战役进度将无法恢复。'],
+      buttons:[
+        {label:'保留存档',primary:true,onClick:()=>{busy=false;modal.destroy();}},
+        {label:'确认覆盖并出征',variant:'danger',onClick:()=>onStart(bonus)},
+      ],
+    });
+  }}));
 }

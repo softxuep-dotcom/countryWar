@@ -25,7 +25,48 @@ function arc(g, x, y, r, from, to, width, color, alpha = 1) {
 
 // 在 (x, y) 半径 r 的城池球上画皮肤。plain 什么都不画。
 export function drawSkin(g, x, y, r, skinId) {
-  const k = r / 34; // 线宽按都城大小（半径 34）缩放
+  const k = r / 34;
+  // 让小图标也能靠轮廓辨认装扮。翼饰停在脸颊两侧，避开表情、冠冕与兵数。
+  const trims={
+    bronze:[0x49352e,0x329887,0xfad379], jade:[0x0c6561,0x65f9bd,0xedfff2],
+    lacquer:[0x241728,0xe24938,0xffbd59], pottery:[0x693428,0xc26f39,0xffcf92],
+    mirror:[0x3f4472,0x93ceff,0xffffff], goldcake:[0x954109,0xffac12,0xfffc92],
+    silk:[0x93204c,0xff6486,0xffecc0], tally:[0x262435,0xff9e12,0xffeb7f],
+  };
+  if (!trims[skinId]) return;
+  const [edge,body,light]=trims[skinId];
+  const badge=(s,pts,fill,stroke=edge,line=2.2)=>{
+    const path=pts.map(([u,v])=>({x:x+s*u*k,y:y+v*k}));
+    g.fillStyle(fill).fillPoints(path,true);
+    if(line) g.lineStyle(line*k,stroke).strokePoints(path,true,true);
+  };
+  g.lineStyle(9*k,edge).strokeCircle(x,y,r);
+  for(const s of [-1,1]){
+    if (skinId==='goldcake' || skinId==='bronze') {
+      for(const i of [0,1,2]) {
+        const h=i*9-21;
+        badge(s,[[29,h+4],[49-i*2,h-6],[46-i*2,h+5],[33,h+17]],body);
+        badge(s,[[32,h+5],[47-i*2,h-4],[43-i*2,h+2]],light,0,0);
+      }
+    } else if(skinId==='tally'){
+      badge(s,[[19,-25],[40,-38],[36,-15],[43,-4],[36,10],[27,5],[35,-6],[23,-11]],body);
+      badge(s,[[26,-24],[36,-32],[33,-20]],edge,0,0);
+      badge(s,[[19,-7],[32,-12],[25,-3]],edge,0,0);
+    } else if(skinId==='silk'){
+      badge(s,[[31,-9],[46,0],[45,16],[54,21],[40,25],[34,10],[28,8]],body);
+      badge(s,[[35,0],[43,4],[43,13]],light,0,0);
+    } else if(skinId==='lacquer' || skinId==='pottery'){
+      for(let i=0;i<3;i++){
+        const v=i*10-15;
+        badge(s,[[30,v],[41+i,v-5],[45+i,v+6],[33,v+9]],body);
+        g.fillStyle(light).fillCircle(x+s*(39+i)*k,y+(v+2)*k,2*k);
+      }
+    } else {
+      badge(s,[[33,-23],[45,-6],[34,13],[24,-6]],body);
+      badge(s,[[33,-20],[35,-6],[27,-6]],light,0,0);
+      badge(s,[[35,-5],[41,-5],[34,9]],edge,0,0);
+    }
+  }
   switch (skinId) {
     case 'bronze':
       g.lineStyle(6 * k, 0xb08d57, 1).strokeCircle(x, y, r);

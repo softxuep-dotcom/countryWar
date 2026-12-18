@@ -7,7 +7,6 @@ import {
 } from '../config.js';
 
 const CLASH_RANGE = 14; // 两支相向部队相距多少像素即交战
-const OVERFLOW_DECAY = 0; // 每秒流失超出上限部分的 2%
 
 export class World {
   constructor(level) {
@@ -77,6 +76,7 @@ export class World {
     for (const [a, b] of level.seaRoads || []) addEdge(a, b, true);
 
     this.armies = [];
+    this.reserved = new Float64Array(this.cities.length);
     this.nextArmyId = 1;
     this.cooldowns = new Map(); // `${owner}:${skill}` -> 可再次使用的时间
     this.lastFall = new Map(); // 亡国方 -> { capital, cities }，援军复活用
@@ -144,13 +144,26 @@ export class World {
     return null;
   }
 
-  travelTime(path) {
+  travelTime(path, segment = 0, travelled = 0) {
     let t = 0;
-    for (let i = 0; i < path.length - 1; i++) {
+    for (let i = segment; i < path.length - 1; i++) {
       const e = this.edgeBetween(path[i], path[i + 1]);
-      t += e.len / (ARMY_SPEED * (e.sea ? SEA_SPEED_MULT : 1));
+      t += (e.len - (i === segment ? travelled : 0)) / (ARMY_SPEED * (e.sea ? SEA_SPEED_MULT : 1));
     }
     return t;
+  }
+
+  // 估算最后一路抵达时还缺多少兵。只计已经出发的同阵营部队，不预测未来调令或途中交战。
+  troopsNeeded(owner, target, travel) {
+    let defenders = target.troops, support = 0;
+    for (const a of this.armies) {
+      if (a.dead || a.target !== target.id || this.travelTime(a.path, a.seg, a.t) > travel) continue;
+      if (a.owner === target.owner) defenders += a.count;
+      if (a.owner === owner) support += a.count;
+    }
+    const burn = Math.max(0, target.burnUntil - this.time);
+    defenders = Math.min(this.capOf(target), defenders + this.prodOf(target) * Math.max(0, travel-burn));
+    return Math.max(0, Math.floor(defenders * this.defOf(target) + 1e-6) + 1 - support);
   }
 
   // 能否从 from 向 to 下令；返回路径或 null
@@ -174,6 +187,11 @@ export class World {
     let s = 0;
     for (const a of this.armies) if (!a.dead && a.target === cityId && a.owner === owner) s += a.count;
     return s;
+  }
+
+  // 下令时实时计算，连发多路援军也不能重复占用同一个空位。
+  reinforcementRoom(c) {
+    return Math.max(0, this.capOf(c) - Math.floor(c.troops) - this.incomingOwn(c.id, c.owner));
   }
 
   roadPoint(edge, t) {
@@ -202,13 +220,22 @@ export class World {
     if (!path || path.length < 2) return null;
     const src = this.cities[path[0]];
     if (owner === NEUTRAL || src.owner !== owner) return null;
-    const n = Math.floor(Math.min(count, src.troops));
+    const dst = this.cities[path[path.length - 1]];
+    const limit = dst.owner === owner ? this.reinforcementRoom(dst) : Infinity;
+    const n = Math.floor(Math.min(count, src.troops, limit));
     if (n < 1) return null;
     src.troops -= n;
+    const army = this.startMarch(owner, path, n);
+    if (owner === this.player) this.stats.sent += n;
+    this.events.push({ type: 'send', owner, from: path[0], to: army.target, count: n });
+    return army;
+  }
+
+  startMarch(owner, path, count) {
     const army = {
       id: this.nextArmyId++,
       owner,
-      count: n,
+      count,
       path,
       seg: 0,
       t: 0,
@@ -217,8 +244,6 @@ export class World {
       dead: false,
     };
     this.armies.push(army);
-    if (owner === this.player) this.stats.sent += n;
-    this.events.push({ type: 'send', owner, from: path[0], to: army.target, count: n });
     return army;
   }
 
@@ -262,33 +287,67 @@ export class World {
 
   // ---------- 存档 ----------
 
-  // 存城池归属/兵力/等级、各国存亡/金币、技能冷却和用时；在途部队不存（读档后视为溃散）
+  // 保留产兵和行军的小数进度，避免反复读档改变驻军空位或技能剩余时间。
   snapshot() {
     const cooldowns = {};
     for (const [k, until] of this.cooldowns) {
-      if (until > this.time) cooldowns[k] = Math.round(until * 10) / 10;
+      if (until > this.time) cooldowns[k] = until;
     }
     return {
-      time: Math.round(this.time * 10) / 10,
+      time: this.time,
       stats: { ...this.stats },
-      cities: this.cities.map((c) => [c.owner, Math.round(c.troops * 10) / 10, c.level, c.wild]),
-      factions: Object.fromEntries([...this.factions.values()].map((f) => [f.id, [f.alive, Math.floor(f.gold)]])),
+      cities: this.cities.map((c) => [c.owner, c.troops, c.level, c.wild, c.burnUntil]),
+      factions: Object.fromEntries([...this.factions.values()].map((f) => [f.id, [f.alive, f.gold]])),
+      armies: this.armies.filter(a => !a.dead).map(({ id, owner, count, path, seg, t, returning }) =>
+        ({ id, owner, count, path: [...path], seg, t, returning })),
       cooldowns,
     };
   }
 
+  // 旧档没有 armies。直接恢复在途状态，避免再次扣兵、播报或按当前归属重算路线。
+  restoreArmies(rows) {
+    this.armies = [];
+    this.nextArmyId = 1;
+    this.reserved.fill(0);
+    if (!Array.isArray(rows)) return;
+    const seen = new Set();
+    for (const row of rows) {
+      if (!row || row.dead || !this.factions.get(row.owner)?.alive) continue;
+      const { id, owner, count, path, seg, t, returning } = row;
+      if (!Number.isSafeInteger(id) || id < 1 || id > 0x7fffffff || seen.has(id) || !Number.isSafeInteger(count) || count < 1) continue;
+      if (!Array.isArray(path) || path.length > this.cities.length || !Number.isInteger(seg) || seg < 0 || seg+1 >= path.length) continue;
+      if (new Set(path).size !== path.length) continue;
+      if (path.some((p,i) => !Number.isInteger(p) || !this.cities[p] || (i && !this.edgeBetween(path[i-1],p)))) continue;
+      const edge = this.edgeBetween(path[seg], path[seg+1]);
+      if (!Number.isFinite(t) || t < 0 || t >= edge.len) continue;
+      const target = path[path.length-1];
+      const army = { id, owner, count, path: [...path], seg, t, edge, target, dead: false };
+      if (returning === true) army.returning = true;
+      this.armies.push(army);
+      if (this.cities[target].owner === owner) this.reserved[target] += count;
+      this.nextArmyId = Math.max(this.nextArmyId, id + 1);
+      seen.add(id);
+    }
+  }
+
   restore(snap) {
     if (!snap || !Array.isArray(snap.cities) || snap.cities.length !== this.cities.length) return false;
-    for (const [owner] of snap.cities) if (owner !== NEUTRAL && !this.factions.has(owner)) return false;
-    snap.cities.forEach(([owner, troops, level, wild], i) => {
+    if (snap.time != null && (!Number.isFinite(snap.time) || snap.time < 0)) return false;
+    for (const state of Object.values(snap.factions || {})) {
+      if (!Array.isArray(state) || typeof state[0] !== 'boolean' || !Number.isFinite(state[1])) return false;
+    }
+    for (const row of snap.cities) {
+      if (!Array.isArray(row) || (row[0] !== NEUTRAL && !this.factions.has(row[0])) ||
+          !Number.isFinite(row[1]) || row[1] < 0 || !Number.isInteger(row[2]) || !LEVEL_MULT[row[2]]) return false;
+    }
+    snap.cities.forEach(([owner, troops, level, wild, burnUntil], i) => {
       const c = this.cities[i];
       c.owner = owner;
       // 旧档无法区分曾被占领的初始中立城，按开局归属保守推断。
       c.wild = owner === NEUTRAL && (wild ?? !!this.level.cities[i].owner);
-      if (c.wild) troops = Math.min(troops, this.capOf(c));
-      c.troops = troops;
       c.level = level;
-      c.burnUntil = -1;
+      c.troops = Math.min(troops, this.capOf(c));
+      c.burnUntil = Number.isFinite(burnUntil) ? burnUntil : -1;
       c.radius = this.typeOf(c).radius;
     });
     for (const [id, [alive, gold]] of Object.entries(snap.factions || {})) {
@@ -297,7 +356,7 @@ export class World {
     }
     this.time = snap.time || 0;
     this.stats = { captured: 0, lost: 0, sent: 0, ...snap.stats };
-    this.armies = [];
+    this.restoreArmies(snap.armies);
     this.events = [];
     this.cooldowns.clear();
     for (const [k, until] of Object.entries(snap.cooldowns || {})) {
@@ -314,17 +373,22 @@ export class World {
     if (this.result) return;
     this.time += dt;
 
+    // 援军提前占位。自然产兵不抢在途名额，遭遇战或改旗后自动释放。
+    this.reserved.fill(0);
+    for (const a of this.armies) {
+      if (!a.dead && this.cities[a.target].owner === a.owner) this.reserved[a.target] += a.count;
+    }
     for (const c of this.cities) {
       if (c.owner === NEUTRAL && !c.wild) continue;
       if (!c.wild) this.factions.get(c.owner).gold += this.typeOf(c).gold * dt;
-      const cap = this.capOf(c);
-      // 超出上限的兵（援军堆出来的）缓慢流失，避免无限堆兵导致僵局
-      if (c.troops > cap) c.troops -= (c.troops - cap) * OVERFLOW_DECAY * dt;
+      const cap = this.capOf(c) - this.reserved[c.id];
       if (c.burnUntil > this.time) continue;
       if (c.troops < cap) c.troops = Math.min(cap, c.troops + this.prodOf(c) * dt);
     }
 
-    for (const a of this.armies) {
+    // 本帧新产生的回撤部队从下一帧开始移动。
+    for (let i = 0, n = this.armies.length; i < n; i++) {
+      const a = this.armies[i];
       if (a.dead) continue;
       a.t += ARMY_SPEED * (a.edge.sea ? SEA_SPEED_MULT : 1) * dt;
       while (!a.dead && a.t >= a.edge.len) {
@@ -349,17 +413,37 @@ export class World {
 
   arrive(a, node) {
     if (node.owner === a.owner) {
-      node.troops += a.count;
-      this.events.push({ type: 'reinforce', city: node.id, owner: a.owner, count: a.count });
+      // 合攻中先到的部队可能已经夺城，后到部队按新城的容量入驻。
+      const count = Math.min(a.count, this.capOf(node) - Math.floor(node.troops));
+      node.troops = Math.min(this.capOf(node), node.troops + count);
+      if (count > 0) this.events.push({ type: 'reinforce', city: node.id, owner: a.owner, count });
+      if (count < a.count) this.withdraw(a, a.count - count);
       return;
     }
     const def = this.defOf(node);
     const defenders = node.troops * def;
     if (a.count > defenders + 1e-6) {
-      this.capture(node, a.owner, Math.max(1, a.count - defenders));
+      const survivors = Math.max(1, a.count - defenders);
+      this.capture(node, a.owner, survivors);
+      if (survivors > node.troops) this.withdraw(a, Math.floor(survivors - node.troops));
     } else {
       node.troops = Math.max(0, node.troops - a.count / def);
       this.events.push({ type: 'repelled', city: node.id, owner: a.owner, count: a.count });
+    }
+  }
+
+  // 攻城超编时沿来路退回，优先回出发城。退路被切断或沿途全满的余兵遣散。
+  withdraw(a, count) {
+    if (!count || a.returning) return;
+    const route = [a.path[a.seg + 1]];
+    for (let i = a.seg; i >= 0 && this.cities[a.path[i]].owner === a.owner; i--) {
+      route.push(a.path[i]);
+    }
+    for (let i = route.length - 1; i > 0 && count > 0; i--) {
+      const n = Math.min(count, this.reinforcementRoom(this.cities[route[i]]));
+      if (!n) continue;
+      this.startMarch(a.owner, route.slice(0, i + 1), n).returning = true;
+      count -= n;
     }
   }
 
@@ -369,8 +453,8 @@ export class World {
     const bounty = (wasCapital ? CITY_TYPES.capital : this.typeOf(city)).bounty;
     city.owner = newOwner;
     city.wild = false;
-    city.troops = troops;
     city.level = 1;
+    city.troops = Math.min(troops, this.capOf(city));
     city.burnUntil = -1;
     city.radius = this.typeOf(city).radius;
     const nf = this.factions.get(newOwner);
@@ -412,8 +496,8 @@ export class World {
     const capital = this.cities[fall.capital];
     capital.owner = fid;
     capital.wild = false;
-    capital.troops = troops;
     capital.level = 1;
+    capital.troops = Math.min(troops, this.capOf(capital));
     capital.burnUntil = -1;
     capital.radius = this.typeOf(capital).radius;
     const back = new Set([capital.id]);

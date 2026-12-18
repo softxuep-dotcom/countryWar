@@ -95,16 +95,19 @@ export function stickerFace(scene,capital,mood) {
 }
 
 export function royalFlag(scene,color,name) {
-  const key=art(scene,'flag'+color,58,70,c=>{
-    const pennant=[[8,10],[25,9,54,24],[32,37,8,40]];
-    path(c,pennant,css(color),milk,8);
-    path(c,pennant,css(color),ink,3);
-    path(c,[[11,12],[25,13,44,23]],null,'rgba(255,255,255,.65)',2);
-    for(const [col,w] of [[milk,10],[ink,6],[gold,2]]) path(c,[[9,7],[5,64]],null,col,w);
-    oval(c,9,7,4,4,gold,ink);
+  const key=art(scene,'flag'+color,68,76,c=>{
+    const pennant=[[10,13],[28,4,39,21,63,12],[53,29],[62,45],[40,54,26,35,8,45]];
+    path(c,pennant,gold,milk,9);
+    path(c,pennant,'#ffdc6e',ink,3);
+    path(c,[[11,16],[30,9,41,25,57,17],[49,29],[57,43],[41,48,25,32,10,41]],css(color));
+    path(c,[[11,17],[27,10,39,24,56,18],[50,22],[37,27,24,16,11,23]],'#ffffff60');
+    path(c,[[10,36],[25,30,39,46,53,39],[57,43],[37,48,26,32,10,41]],'#26143859');
+    for(const [col,w] of [[milk,10],[ink,6],[gold,2]]) path(c,[[11,8],[5,70]],null,col,w);
+    path(c,[[11,2],[17,9],[10,16],[5,9]],'#ffd351',ink,2.5);
+    oval(c,10,8,2,2,milk);
   });
-  const flag=scene.add.image(62,-6,key).setDisplaySize(58,70);
-  const label=scene.add.text(56,-17,name,{fontSize:name.length>1?'11px':'17px',fontStyle:'bold',color:milk,stroke:ink,strokeThickness:3,resolution:2}).setOrigin(.5);
+  const flag=scene.add.image(65,-9,key).setDisplaySize(68,76);
+  const label=scene.add.text(61,-19,name,{fontSize:name.length>1?'15px':'21px',fontStyle:'bold',color:milk,stroke:ink,strokeThickness:3,resolution:2}).setOrigin(.5);
   return scene.add.container(0,0,[flag,label]);
 }
 
@@ -129,13 +132,30 @@ function curl(c,x,y,r,color) {
 }
 const jade=['#62ff97','#08bb70','#008654','#08c86e'];
 
-export function strengthPlate(scene,owned) {
-  return art(scene,'troops-'+owned,68,38,c=>{
-    pill(c,2,5,64,31,'#32203883');
-    pill(c,2,1,64,32,owned?'#fff5a8':'#fff7e4','#201a31',2.5);
-    pill(c,4,3,60,28,owned ? grad(c,2,28,'#ffbd23','#f7760c','#e04907') :
-      grad(c,2,28,'#4c5173','#25294c','#181a39'));
-    path(c,[[13,7],[21,4,47,4,55,7]],null,'#ffffff50',2);
+// A single cached shadow replaces the flat ellipse under each ball.
+export function cityBase(scene,owned) {
+  return art(scene,'foot-'+owned,124,64,c=>{
+    for (const [r,alpha] of [[60,.07],[54,.1],[48,.15]]) {
+      oval(c,62,36,r,r*.38,'rgba(68,29,44,'+alpha+')');
+    }
+    if (!owned) return;
+    oval(c,62,32,48,18,grad(c,20,30,'#ffe294','#aa4f18','#ed9132'),'#593032',2);
+    oval(c,62,26,48,17,grad(c,8,34,'#ffd037','#fff7c0','#ffc23b'),'#fffde9',2);
+    oval(c,62,25,41,13,'#cc651e');
+    for (const x of [19,105]) oval(c,x,29,2.5,2.5,milk);
+  });
+}
+
+export function strengthPlate(scene,team) {
+  return art(scene,'troops-'+team,68,40,c=>{
+    const own=team==='own';
+    const tones=own ? ['#ffb323','#f57813','#cd3c08'] :
+      team==='free' ? ['#84869a','#606682','#474f6b'] : ['#485575','#232c51','#141831'];
+    pill(c,2,5,64,34,'#4222425c');
+    pill(c,1.5,1.5,65,35,own?'#ffef85':'#fff7df',own?'#69290f':'#191931',3);
+    pill(c,4,4,60,30,grad(c,4,30,...tones));
+    path(c,[[12,8],[19,4,49,4,56,8]],null,'#ffffff65',2);
+    path(c,[[14,32],[22,35,46,35,54,32]],null,'#170f3350',2);
   });
 }
 
@@ -216,28 +236,31 @@ export function orderDock(scene,controls) {
         scene.tweens.add({targets:dock,scale:{from:.92,to:1},duration:155,ease:'Back.Out'});
       }
     },
-    update(d,total,reachable,outside) {
+    update(d,total,reachable,outside,travel=0) {
       const w=scene.world, a=w.cities[d.sources[0]], b=outside ? null : d.hover;
       const friend=b?.owner===w.player;
-      const guarded=b && !friend ? Math.floor(b.troops*w.defOf(b)+1e-6) : 0;
+      const needed=b && !friend ? w.troopsNeeded(w.player,b,travel) : 0;
       const blocked=b && (!reachable || !total);
-      const risk=b && !friend && total<=guarded;
+      const risk=b && !friend && total<needed;
       const mode=outside || blocked || risk ? 'warning' : !b ? 'wait' : friend ? 'reinforce' : 'attack';
       badge.setTexture(crests[mode]);
       portrait(left,a);
-      const origins=d.sources.filter(id=>id!==b?.id && (!b || d.paths.get(b.id)?.has(id))).length;
+        const origins=d.sources.filter(id=>id!==b?.id && scene.sendCount(w.cities[id])>0 && (!b || d.paths.get(b.id)?.has(id))).length;
       source.setText(origins<=1 ? a.name : origins+' 城合兵');
       count.setText('出兵 '+total);
       action.setX(mode==='attack'||mode==='reinforce' ? 25 : 0).setText(
-        outside ? '取消' : !b ? '选目标' : !reachable ? '不可达' : !total ? '兵力不足' :
-        friend ? '增援' : risk ? '强攻' : '进攻');
+        outside ? '取消' : !b ? '选目标' : !reachable ? '不可达' :
+        friend && !w.reinforcementRoom(b) ? '已满员' : !total ? '兵力不足' :
+        friend ? '增援' : risk ? '强攻' : origins>1 ? '合攻' : '进攻');
       target.setVisible(!!b); defense.setVisible(!!b); right.setVisible(!!b);
       prompt.setVisible(!b);
       if (b) {
         portrait(right,b);
         target.setText(b.name);
-        defense.setText(friend ? '驻兵 '+Math.floor(b.troops) : '城防 '+guarded);
-      } else prompt.setText(outside || d.moved ? '松手取消' : '拖向邻城');
+        defense.setText(friend ? '可增援 '+w.reinforcementRoom(b) : needed ? '约需 '+needed : '已足够');
+        const color=risk?'#ffa591':'#ffe676';
+        if (defense.style.color!==color) defense.setColor(color);
+      } else prompt.setText(outside || d.moved ? '松手取消' : '拖向目标');
     }
   };
 }
@@ -307,15 +330,22 @@ export function stickerFrame(scene,height) {
 }
 export function stickerAction(btn,action) {
   const {g,label,sub,w,h,container}=btn;
-  const fire=action==='fire';
+  const fire=action==='fire', ratio=action==='ratio';
   const bake=on=>art(g.scene,action+on,w,h+12,c=>{
     if(fire) jewel(c,2,1,w-4,h-1,on?['#ffda39','#ff8215','#f93706','#ffaa00']:['#ffae23','#ff6627','#df3007','#ff8a00']);
     else {
-      const primary=action==='objective';
+      const primary=action==='objective'||ratio;
       pill(c,2,7,w-4,h-1,'#041e2e');
-      pill(c,2,2,w-4,h-3,primary ? grad(c,2,h,'#3ed6b0','#079b88','#057568') :
-        grad(c,2,h,'#267381','#15535f','#164452'),primary?'#ffdf8e':'#63aca9',3);
+      const fill=ratio && on ? grad(c,2,h,'#ff9963','#e04d2d','#b42a21') :
+        primary ? grad(c,2,h,'#3ed6b0','#079b88','#057568') :
+        grad(c,2,h,'#267381','#15535f','#164452');
+      pill(c,2,2,w-4,h-3,fill,primary?'#ffdf8e':'#63aca9',3);
       pill(c,8,8,w-16,h-18,null,'#e5fff029',2);
+    }
+    if(ratio) {
+      for(const y of [31,46]) {
+        path(c,[[22,y+7],[36,y-4],[50,y+7],[50,y+16],[36,y+6],[22,y+16]],on?'#ffe970':'#eaffeb',ink,2.5);
+      }
     }
     if(action==='pause'){
       for(const x of [w/2-23,w/2+6]){
@@ -330,9 +360,13 @@ export function stickerAction(btn,action) {
     const flame=g.scene.add.image(-w/2+52,-5,'royal-items',5).setDisplaySize(84,92).setAngle(-16);
     container.add(flame);
   }
-  btn.draw=fill=>sprite.setTexture(bake(fire && fill===0x8b3a1a));
+  btn.draw=fill=>sprite.setTexture(bake(ratio ? fill===true : fire && fill===0x8b3a1a));
   sub.setVisible(false);
-  label.setPosition(fire?34:0,0).setFontSize(fire?36:42).setColor('#fffbe1').setStroke(fire?'#76240e':'#102d29',7);
+  label.setPosition(fire?35:0,0).setFontSize(fire?31:action==='objective'?36:40).setColor('#fffbe1').setStroke(fire?'#76240e':'#102d29',6);
+  if (ratio) {
+    sub.setVisible(true).setText('出兵').setFontSize(22).setPosition(15,-20).setColor('#fff5bd');
+    label.setFontSize(34).setPosition(15,12);
+  }
   if(action==='pause')label.setVisible(false);
 }
 
@@ -346,4 +380,40 @@ export function guideHand(scene) {
     path(c,[[22,59],[37,71,59,70,71,54],[68,67,63,68,61,78],[31,78]],'#ffd2a3');
     pill(c,24,76,46,15,gold,ink,4);
   });
+}
+
+// 单行战报，仅在达成目标时创建，始终给地图留出触摸区域。
+export function victoryRibbon(scene,headline,detail,earned) {
+  const key=art(scene,'dispatch-'+earned,504,94,c=>{
+    for (const sign of [-1,1]) {
+      c.save(); c.translate(252,0); c.scale(sign,1);
+      path(c,[[184,29],[248,24],[231,55],[246,83],[184,76]],earned?'#de4320':'#047361',ink,4);
+      path(c,[[195,64],[226,74],[202,51]],'#582833');
+      c.restore();
+    }
+    pill(c,27,11,450,72,'#20203885');
+    pill(c,27,5,450,72,grad(c,4,72,'#fffccc','#ffb330','#ec881e'),ink,4);
+    pill(c,32,10,440,62,grad(c,10,62,'#11756e','#054448'));
+    path(c,[[62,15],[441,15]],null,'#ffffff55',2);
+    pill(c,295,16,167,50,earned?grad(c,16,50,'#fff29e','#ffb434'):'#073437',earned?'#ffed9a':'#368d87',2);
+    oval(c,60,41,37,37,'#ffcf59',ink,3);
+    oval(c,60,41,32,32,'#fff7d6','#a66418',2);
+  });
+  const title=text(scene,-58,0,headline,{fontStyle:'bold',fontSize:'29px',color:'#fffbe0',
+    stroke:'#103441',strokeThickness:4,resolution:2}).setOrigin(.5);
+  if (title.width>187) title.setScale(187/title.width);
+  const value=text(scene,126,0,detail,{fontStyle:'bold',fontSize:'28px',
+    color:earned?'#74300c':'#ffe88f',resolution:2}).setOrigin(.5);
+  const emblem=scene.add.image(-192,4,mascot(scene,scene.colorOf(scene.world.player),true,'happy')).setScale(.40);
+  const y=scene.hudTop+62;
+  const banner=scene.toHud(scene.add.container(360,y-22,[
+    scene.add.image(0,6,key).setDisplaySize(504,94),emblem,title,value
+  ]).setDepth(127).setScale(.82));
+  scene.tweens.add({targets:banner,y,scale:1,duration:220,ease:'Back.Out'});
+  scene.tweens.add({targets:banner,y:y-12,alpha:0,delay:earned?2180:1430,duration:200,onComplete:()=>banner.destroy()});
+  banner.once('destroy',()=>{
+    scene.tweens.killTweensOf(banner);
+    if (scene.victoryNotice===banner) scene.victoryNotice=null;
+  });
+  return banner;
 }

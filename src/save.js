@@ -22,10 +22,12 @@ function read(key, fallback) {
 
 function write(key, value) {
   try {
-    if (value === null) globalThis.localStorage?.removeItem(key);
-    else globalThis.localStorage?.setItem(key, JSON.stringify(value));
+    if (!globalThis.localStorage) return false;
+    if (value === null) globalThis.localStorage.removeItem(key);
+    else globalThis.localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
-    // 存储不可用时不影响游戏
+    return false;
   }
 }
 
@@ -93,10 +95,13 @@ export function loadBestTimes() {
 
 export function recordBestTime(stageId, seconds) {
   const best = loadBestTimes();
-  if (!best[stageId] || seconds < best[stageId]) {
-    best[stageId] = Math.round(seconds);
+  const previous = best[stageId];
+  const time = Math.floor(seconds);
+  if (previous == null || time < previous) {
+    best[stageId] = time;
     write(BEST_KEY, best);
   }
+  return { previous, best: best[stageId], improved: previous != null && time < previous };
 }
 
 // ---------- 战役存档（第 3、4 关每灭一国存一次） ----------
@@ -108,7 +113,7 @@ export function loadCampaign() {
 }
 
 export function saveCampaign(player, snap, fallen = null, coins = 0, stageId = 'stage4') {
-  write(CAMPAIGN_KEY, { stageId, player, snap, fallen, coins, savedAt: Date.now() });
+  return write(CAMPAIGN_KEY, { stageId, player, snap, fallen, coins, savedAt: Date.now() });
 }
 
 export function clearCampaign() {
@@ -125,6 +130,8 @@ const DEFAULT_PROFILE = {
   flag: 'plain',
   adProgress: {}, // 物品 id -> 已看广告次数
   vibrate: true,
+  music: true,
+  sound: true,
   tutorialSeen: false, // 首次启动直接进第 1 关，之后进首页
   tutorialReward: false,
   bigMapGuideSeen: false, // 第 3 关首次进入弹大地图操作引导
@@ -154,6 +161,30 @@ export function updateProfile(fn) {
 
 export function addCoins(n) {
   return updateProfile((p) => { p.coins = Math.max(0, p.coins + n); }).coins;
+}
+
+// 军令跟随本机自然日，独立于关卡存档。奖励与进度一起落盘，读档及结算翻倍不会重发。
+function orderState(profile, now) {
+  const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].join('-');
+  const goal = 3, reward = 40;
+  const count = profile.order?.day === day ? profile.order.count : 0;
+  return { day, count, goal, reward, done: count >= goal };
+}
+
+export function dailyOrder(now = new Date()) {
+  return orderState(loadProfile(), now);
+}
+
+export function recordConquest(now = new Date()) {
+  const profile = loadProfile();
+  const order = orderState(profile, now);
+  if (order.done) return null;
+  order.count++;
+  order.done = order.count === order.goal;
+  profile.order = { day: order.day, count: order.count };
+  if (order.done) profile.coins += order.reward;
+  write(PROFILE_KEY, profile);
+  return order;
 }
 
 // ---------- 广告统计（网页试玩版看哪个广告位被点得多） ----------

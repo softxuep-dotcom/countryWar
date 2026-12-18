@@ -20,7 +20,9 @@ const RUNS = Number(process.argv[2]) || 30;
 const DT = 0.1;
 const LIMIT = 1500; // 25 分钟游戏时间算僵局
 let failures = 0;
-const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const duels = [];
+let unfinished = 0;
 
 function checkConnected(world) {
   const seen = new Set([0]);
@@ -48,16 +50,21 @@ function simulate(label, level) {
     ));
     let k = 0;
     let last = 0;
+    let survivors = level.factions.length;
+    let duelStart = null;
     while (!world.result && world.time < LIMIT) {
       world.update(DT);
       for (const ai of ais) ai.update(DT);
       for (const e of world.events) {
-        if (e.type === 'fall' && e.by === level.player) { k++; gaps.push(world.time - last); last = world.time; }
+        if (e.type !== 'fall') continue;
+        survivors--;
+        if (level.stageId === 'stage4' && survivors === 2) duelStart = world.time;
+        if (e.by === level.player) { k++; gaps.push(world.time - last); last = world.time; }
       }
       world.events.length = 0;
       maxArmies = Math.max(maxArmies, world.armies.length);
       for (const c of world.cities) {
-        if (!Number.isFinite(c.troops) || c.troops < 0) {
+        if (!Number.isFinite(c.troops) || c.troops < 0 || c.troops > world.capOf(c)) {
           console.error(`[${label}] 第 ${run} 局 ${c.name} 兵力异常: ${c.troops}`);
           failures++;
           world.result = 'error';
@@ -68,6 +75,10 @@ function simulate(label, level) {
     const copy = new World(level);
     if (!copy.restore(JSON.parse(JSON.stringify(world.snapshot())))) { console.error(`[${label}] 读档失败`); failures++; }
     kills.push(k);
+    if (duelStart !== null && world.result !== 'error') {
+      duels.push(world.time - duelStart);
+      if (!world.result) unfinished++;
+    }
     if (world.result === 'win' || world.result === 'lose') {
       outcomes[world.result]++;
       durations.push(world.time);
@@ -84,9 +95,14 @@ function simulate(label, level) {
     + ` | 灭国间隔中位 ${fmt(med(gaps))} | 在途部队最多 ${maxArmies}`);
 }
 
-console.log(`每种开局 ${RUNS} 局，玩家位由 normal AI 代打（不用火攻、不多城齐发，真人应更强）`);
+console.log(`每种开局 ${RUNS} 局，玩家位由 normal AI 代打`);
 for (const s of STAGES.slice(0, 3)) simulate(`第${s.num}关 ${s.name}`, buildStageLevel(s.id));
 for (const k of KINGDOMS) simulate(`第4关 ${k.name}（标${k.difficulty}）`, buildUnifyLevel(k.id));
+if (duels.length) {
+  duels.sort((a, b) => a - b);
+  const percentile = p => fmt(duels[Math.ceil(duels.length * p) - 1]);
+  console.log(`第4关进入两国决战 ${duels.length} 局，决战中位 ${percentile(0.5)}，P95 ${percentile(0.95)}，到时仍未结束 ${unfinished} 局`);
+}
 
 if (failures) {
   console.error(`共 ${failures} 处异常`);

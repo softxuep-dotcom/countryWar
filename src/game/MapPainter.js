@@ -109,7 +109,8 @@ export class MapPainter {
         const coastX = X + warp * 0.18;
         const onLand = land.coast ? crossings.filter(x => x > coastX).length % 2 : val > land.threshold;
         const relief = this.relief && onLand ? (this.relief[i]/230-1)*7 : 0;
-        this.shade[i] = Math.round((nz-.5)*19 + (Math.floor(nz*5)-2)*2 + relief);
+        const light = valueNoise(X/330,Y/260,seed+7);
+        this.shade[i] = Math.round((nz-.5)*15 + (light-.5)*18 + relief);
         if (onLand) {
           this.isLand[i] = 1;
           let best = -1;
@@ -122,6 +123,8 @@ export class MapPainter {
             if (d2 < bd) { bd = d2; best = ci; }
           }
           this.near[i] = best;
+          // Gentle highlights near settlements, calculated only at map creation.
+          this.shade[i] += Math.round(13*Math.max(0,1-bd/13500)-3);
           const bounds=this.bounds[best];
           bounds.left=Math.min(bounds.left,px);
           bounds.top=Math.min(bounds.top,py);
@@ -213,7 +216,7 @@ export class MapPainter {
     // A pale surf band and a thin sandy rim soften the transition to water.
     ctx.beginPath();
     for(const {a,b,line} of this.borders) if(a<0 || b<0) trace(line);
-    for (const [width,color] of [[22,'#acfff932'],[14,'#b8fff577'],[9,'#fff3b4']]) {
+    for (const [width,color] of [[32,'#53f2ee40'],[19,'#acfff959'],[13,'#c7fff8a3'],[9,'#fff3b4']]) {
       ctx.lineWidth=width; ctx.strokeStyle=color; ctx.stroke();
     }
     ctx.beginPath();

@@ -1,13 +1,15 @@
 import Phaser from 'phaser';
-import { W,H } from '../config.js';
+import { W,H,COINS } from '../config.js';
 import { STAGES,stageById,kingdom } from '../data/levels.js';
 import { skinDef,flagDef } from '../data/cosmetics.js';
 import { loadCleared,loadBestTimes,loadCampaign,loadProfile,unifiedCount,isStageUnlocked,isStageCleared,nextPlayableStage } from '../save.js';
 import { button,toast,attachUnlockCorner,creamPanel } from '../ui/widgets.js';
 import { label,mascot,header,tap,deploy,tint } from '../ui/lobbyArt.js';
+import { rewardedAvailable } from '../ui/ads.js';
+import { medallion,checkMark } from '../ui/campaignArt.js';
 
 const fmtTime=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
-const lessons=['拖线派兵，攻下中山国都城','升级城池，抵御魏、韩两国','学会火攻，双指缩放大地图','挑选一国，争夺天下'];
+const lessons=['拖线合兵，攻下灵寿','升级城池，击退魏韩','火攻破城，五国混战','七雄任选，逐鹿天下'];
 
 export class StageScene extends Phaser.Scene {
   constructor(){super('Stage');}
@@ -20,35 +22,63 @@ export class StageScene extends Phaser.Scene {
     this.sheet=null;
     const cleared=loadCleared(), best=loadBestTimes(), next=nextPlayableStage(cleared);
     const n=STAGES.filter(s=>isStageCleared(s.id,cleared)).length;
-    label(this,360,171,'已通关  '+n+' / '+STAGES.length,28);
-    for(const s of STAGES){
-      const unlocked=isStageUnlocked(s.id,cleared), done=isStageCleared(s.id,cleared);
-      this.makeCard(s,314+(s.num-1)*236,{unlocked,done,current:s.id===next&&!done,best:best[s.id]});
+    label(this,360,178,'已通关  '+n+' / '+STAGES.length,27);
+    const route=this.add.graphics();
+    const points=STAGES.map((s,i)=>({x:i%2===0?129:179,y:328+i*229}));
+    for (let i=1;i<points.length;i++) {
+      const a=points[i-1],b=points[i];
+      route.lineStyle(20,0x173449,.7).lineBetween(a.x,a.y,b.x,b.y);
+      route.lineStyle(11,isStageUnlocked(STAGES[i].id,cleared)?0xffc23d:0x67969b).lineBetween(a.x,a.y,b.x,b.y);
+      for(let j=4;j<=6;j++)route.fillStyle(0xfff9ce).fillCircle(a.x+(b.x-a.x)*j/10,a.y+(b.y-a.y)*j/10,4);
     }
-    label(this,360,1194,'每关首次通关可得 100 刀币',25,'#fff8bd');
+    for(const [i,s] of STAGES.entries()){
+      const unlocked=isStageUnlocked(s.id,cleared), done=isStageCleared(s.id,cleared);
+      this.makeCard(s,points[i],{unlocked,done,current:s.id===next&&!done,best:best[s.id]});
+    }
+    const hint=n<3?'前三关首通各得 '+COINS.stageFirst+' 刀币':'七国专属旗  '+unifiedCount()+' / 7';
+    const badge=this.add.graphics();
+    badge.fillStyle(0x11434a,.94).fillRoundedRect(152,1162,416,64,32);
+    badge.lineStyle(3,0xffdf85).strokeRoundedRect(152,1162,416,64,32);
+    this.add.image(201,1194,'royal-items',4).setDisplaySize(46,46);
+    label(this,385,1194,hint,25,'#fff4b4',null);
     attachUnlockCorner(this,()=>this.scene.restart({unlockedToast:true}));
     if(this.unlockedToast) toast(this,'已解锁全部关卡');
     if(['stage1','stage2','stage3'].includes(this.reopen)) this.openSheet(stageById(this.reopen));
   }
-  makeCard(s,y,{unlocked,done,current,best}){
-    const cont=this.add.container(360,y);
-    const bg=this.add.graphics();
-    creamPanel(bg,-316,-102,632,204,34);
-    if(current) bg.lineStyle(6,0xff9921).strokeRoundedRect(-308,-94,616,188,27);
-    const tag=unlocked?(done?0x1c9465:0xee6226):0x58778b;
-    bg.fillStyle(tag).fillRoundedRect(-142,-74,105,41,20);
-    cont.add([bg,label(this,-90,-54,'第 '+s.num+' 关',22,'#fffee5',null)]);
-    const king=[kingdom('zhao'),kingdom('wei'),kingdom('yan'),kingdom('qin')][s.num-1];
-    const portrait=mascot(this,-224,1,48,king,{king:s.num===4,mood:unlocked?'happy':'wild'});
-    cont.add(portrait);
-    const countries=s.num===4?'一统 '+unifiedCount()+'/7 国':s.factions.map(f=>f.name).join(s.num===3?' ':' · ');
-    cont.add(label(this,-225,65,countries,21,'#366064',null));
-    cont.add(label(this,-14,-54,s.tag,22,'#5b6e6e',null).setOrigin(0,.5));
-    cont.add(label(this,-142,3,s.name,39,'#103e4b',null).setOrigin(0,.5));
-    const state=done?(best?'最快 '+fmtTime(best):'已通关'):!unlocked?'先过第 '+(s.num-1)+' 关':'出战  ›';
-    cont.add(label(this,284,1,state,done||!unlocked?22:31,done?'#017553':!unlocked?'#567286':'#c94a14',null).setOrigin(1,.5));
-    cont.add(label(this,-142,59,lessons[s.num-1],23,'#475957',null).setOrigin(0,.5));
-    tap(this,cont,360,y,630,202,()=>{
+  makeCard(s,{x,y},{unlocked,done,current,best}){
+    const group=this.add.container(360,y);
+    const bg=this.add.graphics(), left=x-360, start=left+101;
+    const right=310;
+    const king=kingdom(['zhao','wei','yan','qin'][s.num-1]);
+    const panel=(dy,color,alpha=1)=>bg.fillStyle(color,alpha).fillRoundedRect(left,-83+dy,right-left,166,28);
+    panel(9,0x0c2737,.32);
+    panel(4,current?0xb76316:0x113345);
+    panel(0,current?0xfff6db:done?0x0e5555:0x153d51,.97);
+    bg.lineStyle(4,current?0xffb51c:done?0xffeaa0:0x83b8ba).strokeRoundedRect(left,-83,right-left,166,28);
+    medallion(bg,left,0,84,tint(king),current);
+    const portrait=mascot(this,left,s.num===4?9:0,s.num===4?51:56,king,{king:s.num===4,mood:unlocked?'happy':'wild'});
+    if(!unlocked)portrait.setAlpha(.81);
+    const words=(x,y,t,fs,col)=>label(this,x,y,t,fs,col,null).setOrigin(0,.5);
+    const head='第 '+s.num+' 关    '+s.factions.length+' 国';
+    group.add([bg,portrait,words(start,-51,head,22,current?'#984315':'#ffd992'),
+      words(start,-5,s.name,38,current?'#173e4c':'#fff9dc'),
+      words(start,49,lessons[s.num-1],24,current?'#436064':'#dfefef')]);
+    const sign=this.add.graphics();
+    group.add(sign);
+    if(done) {
+      checkMark(sign,258,-26,21);
+      const mark=best!=null?'最快 '+fmtTime(best):'已通关';
+      group.add(label(this,290,18,mark,21,'#a4ffcd',null).setOrigin(1,.5));
+    } else if(unlocked) {
+      sign.fillStyle(0xdc5617).fillRoundedRect(174,-36,110,72,28);
+      sign.fillStyle(0xff8726).fillRoundedRect(174,-40,110,70,28);
+      group.add(label(this,229,-5,s.num===4?'选国':'出战',29,'#fff9d6','#ad421c'));
+    } else {
+      sign.lineStyle(7,0xadc7ca).beginPath().arc(255,-16,14,Math.PI,2*Math.PI).strokePath();
+      sign.fillStyle(0xadc7ca).fillRoundedRect(231,-16,48,38,8);
+      sign.fillStyle(0x204155).fillCircle(255,0,6).fillRoundedRect(252,0,6,11,3);
+    }
+    tap(this,group,360,y,640,185,()=>{
       if(!unlocked){toast(this,'通关「'+STAGES[s.num-2].name+'」后解锁');return;}
       if(s.num===4) this.scene.start('Pick',{back:'Stage'});
       else this.openSheet(s);
@@ -77,18 +107,22 @@ export class StageScene extends Phaser.Scene {
     add(button(this,425,865,440,83,{label:skinDef(p.skin).name+' · '+flagDef(p.flag).name+'   换装 ›',fontSize:27,variant:'jade',
       onClick:()=>this.scene.start('Shop',{back:'Stage',pick:s.id})}));
     const warning=lvl.features.save && save && kingdom(save.player)?'新对局将覆盖「'+stageById(save.stageId).name+'」的存档':'';
+    if (lvl.features.ads && !rewardedAvailable()) add(label(this,360,987,'开局可用火攻，先削弱敌军再出兵',26,'#225967',null));
     deploy(this,{y:1149,ad:lvl.features.ads,warning,objects:objs,depth:303,
       onStart:bonus=>this.scene.start('Game',{stageId:s.id,player:lvl.player,bonus})});
     this.sheet={destroy:()=>objs.forEach(o=>o.destroy())};
   }
   drawMiniPreview(g,lvl,x,y,w,h){
-    const mw=lvl.mapSize?.w||W,mh=lvl.mapSize?.h||H,sc=Math.min(w/mw,h/mh);
-    const pos=c=>[x+w/2+(c.x-mw/2)*sc,y+h/2+(c.y-mh/2)*sc];
+    const xs=lvl.cities.map(c=>c.x),ys=lvl.cities.map(c=>c.y);
+    const sc=Math.min((w-24)/(Math.max(...xs)-Math.min(...xs)),(h-24)/(Math.max(...ys)-Math.min(...ys)));
+    const cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;
+    const pos=c=>[x+w/2+(c.x-cx)*sc,y+h/2+(c.y-cy)*sc];
     const byId=Object.fromEntries(lvl.cities.map(c=>[c.id,c]));
     g.lineStyle(4,0xfffbe3);
     for(const [a,b] of lvl.roads) g.lineBetween(...pos(byId[a]),...pos(byId[b]));
     for(const c of lvl.cities){
       const f=lvl.factions.find(f=>f.id===c.owner),r=c.type==='capital'?10:6;
+      if(c.type==='capital') g.fillStyle(0xffe14a).fillCircle(...pos(c),14);
       g.fillStyle(f?tint(f):0xdcd9c6).fillCircle(...pos(c),r);
       g.lineStyle(2,0x243451).strokeCircle(...pos(c),r);
     }

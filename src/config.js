@@ -9,7 +9,7 @@ export const FONT = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto
 export const HUD_TOP = 150;
 export const HUD_BOTTOM = 1120;
 
-// 城池类型。prod=每秒产兵，cap=产兵上限（援军可超出上限），def=守军系数（攻方每 def 个兵才抵 1 个守军），
+// 城池类型。prod=每秒产兵，cap=驻军上限（在途援军预占空位），def=守军系数（攻方每 def 个兵才抵 1 个守军），
 // gold=每秒金币，bounty=攻下时一次性赏金，value=AI 估值。
 export const CITY_TYPES = {
   capital: { prod: 1.0, cap: 60, def: 1.5, gold: 0.6, radius: 34, bounty: 40, value: 3.0 },
@@ -27,8 +27,9 @@ export const ARMY_SPEED = 80; // 像素/秒
 export const SEA_SPEED_MULT = 0.55; // 海路减速（目前地图没用到海路）
 export const FALLEN_TROOP_MULT = 0.5; // 灭国后残城兵力保留比例
 
-// 玩家每次出兵派出城中兵力的比例。原型不再给切换按钮，固定一种；用半数还是“全军留 1”等试玩再定。
+// 每局先派半数，玩家可主动切换为集中兵力突击。
 export const SEND_RATIO = 0.5;
+export const ASSAULT_RATIO = 0.8;
 
 // 计策只留一个大招：火攻（对应原作核弹的爽点）
 export const SKILLS = {
