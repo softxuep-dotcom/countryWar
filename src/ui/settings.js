@@ -30,23 +30,27 @@ export function openSettings(scene) {
     modal = showModal(scene, { title, tone: 'plain', lines, buttons: [['返回', reopen]] });
   };
   const p = loadProfile();
-  const lines = [`版本 v${VERSION}`];
+  const buttons = [
+    { label: `震动  ·  ${p.vibrate ? '已开启' : '已关闭'}`, variant: p.vibrate?'jade':'muted',
+      onClick: () => { updateProfile((q) => { q.vibrate = !q.vibrate; }); reopen(); } },
+    ['用户协议', () => sub('用户协议', AGREEMENT)],
+    ['隐私政策', () => sub('隐私政策', PRIVACY)],
+  ];
   if (Platform.portal === 'web') {
     const stats = loadAdStats();
-    lines.push('', '占位广告统计（网页试玩版）');
+    const lines = ['网页试玩版 · 模拟广告统计'];
     for (const [id, name] of Object.entries(AD_NAMES)) {
       const s = stats[id] || { shown: 0, rewarded: 0 };
       lines.push(id === 'between' ? `${name}：展示 ${s.shown}` : `${name}：点开 ${s.shown} · 看完 ${s.rewarded}`);
     }
+    buttons.push(['查看广告统计', () => sub('试玩数据', lines)]);
   }
   modal = showModal(scene, {
     title: '设置',
     tone: 'plain',
-    lines,
+    lines:[`列国   v${VERSION}`],
     buttons: [
-      [`震动：${p.vibrate ? '开' : '关'}`, () => { updateProfile((q) => { q.vibrate = !q.vibrate; }); reopen(); }],
-      ['用户协议', () => sub('用户协议', AGREEMENT)],
-      ['隐私政策', () => sub('隐私政策', PRIVACY)],
+      ...buttons,
       ['清除存档', () => {
         close();
         modal = showModal(scene, {
@@ -54,7 +58,7 @@ export function openSettings(scene) {
           tone: 'red',
           lines: ['刀币、皮肤和国旗、一统记录、主线进度都会删除，不能恢复。'],
           buttons: [
-            { label: '确认清除', primary: true, onClick: () => { clearAll(); scene.scene.start('Boot'); } },
+            { label: '确认清除', variant: 'danger', onClick: () => { clearAll(); scene.scene.start('Boot'); } },
             ['取消', reopen],
           ],
         });

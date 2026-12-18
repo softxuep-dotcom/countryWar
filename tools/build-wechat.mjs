@@ -88,11 +88,12 @@ async function files(dir) {
   }
   return list;
 }
-await copyFile(resolve(root, 'public/atlas-relief.jpg'), resolve(out, 'atlas-relief.jpg'));
+const battleAssets = ['atlas-relief.jpg', 'royal-landscape.jpg', 'royal-items.png'];
+for (const asset of battleAssets) await copyFile(resolve(root, 'public', asset), resolve(out, asset));
 const entries = await files(out);
 for (const f of entries) {
   const ext = extname(f.path);
-  if (relative(out, f.path) !== 'atlas-relief.jpg' && !['.js', '.json'].includes(ext)) throw new Error(`包里不该有这个文件：${relative(out, f.path)}`);
+  if (!battleAssets.includes(relative(out, f.path)) && !['.js', '.json'].includes(ext)) throw new Error(`包里不该有这个文件：${relative(out, f.path)}`);
   if (ext !== '.js') continue;
   if (f.bytes >= 2_000_000) throw new Error(`${relative(out, f.path)} 有 ${f.bytes} 字节，单个脚本要小于 2,000,000`);
   const code = await readFile(f.path, 'utf8');

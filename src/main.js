@@ -19,7 +19,7 @@ window.__game = new Phaser.Game({
   parent: 'game',
   width: W,
   height: H,
-  backgroundColor: '#1d1712',
+  backgroundColor: '#083e46',
   scale: {
     mode: Phaser.Scale.EXPAND,
     autoCenter: Phaser.Scale.CENTER_BOTH,

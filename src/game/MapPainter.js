@@ -3,10 +3,11 @@
 // 易主时只重新填色（半分辨率 360x640，几毫秒）。
 
 import { W, H, NEUTRAL } from '../config.js';
+import { waterways, terrainDetails, renderRivers } from './Terrain.js';
 
 const candy = {
-  qin: 0x96b9ef, chu: 0xff9994, yan: 0x88d9ec, zhao: 0xffb16e,
-  qi: 0x89dfba, wei: 0xc2a5ef, han: 0xffe484, song: 0xffae99,
+  qin: 0x96b9ef, chu: 0xff9293, yan: 0x68d6ff, zhao: 0xffb16e,
+  qi: 0x86eea1, wei: 0xc4a1fa, han: 0xffe768, song: 0xffae99,
   zhongshan: 0xe3c190, zhou: 0xc7e78c, lu: 0xf199c4, yue: 0x70d6c4,
   ba: 0xc991ec, shu: 0x88c7f9, wey: 0xf888aa, zou: 0x76d4ad,
   teng: 0xa1a1f4, yiqu: 0xf5a3c8,
@@ -43,7 +44,8 @@ export class MapPainter {
     const mw = level.mapSize?.w || W;
     const mh = level.mapSize?.h || H;
     // 大地图用稍大步长，保持纹理尺寸和重绘速度都很轻
-    this.scale = level.land.coast ? 2 : mw > 900 ? 3 : 2;
+    this.scale = 2;
+    this.revision = 0;
     this.atlas = level.land.coast ? level.land : null;
     this.w = Math.ceil(mw / this.scale);
     this.h = Math.ceil(mh / this.scale);
@@ -59,6 +61,9 @@ export class MapPainter {
       for (let i = 0; i < this.relief.length; i++) this.relief[i] = pixels[i * 4 + 1];
     }
     this.precompute(level);
+    this.cacheBorders();
+    this.water = waterways(level, world);
+    this.details = terrainDetails(this);
     this.sprite = scene.add.image(0, 0, key).setOrigin(0, 0).setScale(this.scale).setDepth(0);
   }
 
@@ -72,10 +77,10 @@ export class MapPainter {
     ];
     this.isLand = new Uint8Array(n);
     this.near = new Int16Array(n).fill(-1);
-    this.field = new Float32Array(n);
-    this.noise = new Float32Array(n);
+    this.shade = new Int8Array(n);
     const seed = level.id.length * 131 + 7;
     const cities = this.world.cities;
+    this.bounds = cities.map(()=>({left:w,top:h,right:0,bottom:0}));
     for (let py = 0; py < h; py++) {
       const latitude = (py + 0.5) * scale;
       const crossings = [];
@@ -99,12 +104,12 @@ export class MapPainter {
           if (d2 < 9 * s2) f += Math.exp(-d2 / (2 * s2));
         }
         const nz = valueNoise(X / 110, Y / 110, seed) * 0.6 + valueNoise(X / 38, Y / 38, seed + 1) * 0.4;
-        this.noise[i] = nz;
         const val = f + (nz - 0.5) * land.noise;
-        this.field[i] = val;
-        const warp = land.coast ? (nz - 0.5) * 64 : 0;
+        const warp = (nz-.5)*58 + (valueNoise(X/17,Y/17,seed+5)-.5)*8;
         const coastX = X + warp * 0.18;
         const onLand = land.coast ? crossings.filter(x => x > coastX).length % 2 : val > land.threshold;
+        const relief = this.relief && onLand ? (this.relief[i]/230-1)*7 : 0;
+        this.shade[i] = Math.round((nz-.5)*19 + (Math.floor(nz*5)-2)*2 + relief);
         if (onLand) {
           this.isLand[i] = 1;
           let best = -1;
@@ -117,131 +122,118 @@ export class MapPainter {
             if (d2 < bd) { bd = d2; best = ci; }
           }
           this.near[i] = best;
+          const bounds=this.bounds[best];
+          bounds.left=Math.min(bounds.left,px);
+          bounds.top=Math.min(bounds.top,py);
+          bounds.right=Math.max(bounds.right,px);
+          bounds.bottom=Math.max(bounds.bottom,py);
         }
       }
     }
-    this.threshold = land.threshold;
+    this.relief = null;
+  }
+
+  // Stitch cell edges once. Captures change only which of these curves are visible.
+  cacheBorders() {
+    const {w,h,near} = this;
+    const groups = new Map(), stride=w+1;
+    function edge(a,b,p,q) {
+      if(a===b) return;
+      const key = (Math.min(a,b)+1)*1024 + Math.max(a,b);
+      if(!groups.has(key)) groups.set(key,{a,b,points:new Map()});
+      const adj=groups.get(key).points;
+      for(const [u,v] of [[p,q],[q,p]]) {
+        if(!adj.has(u)) adj.set(u,[]);
+        adj.get(u).push(v);
+      }
+    }
+    for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+      const i=y*w+x, p=y*stride+x;
+      if(x>0) edge(near[i],near[i-1],p,p+stride);
+      if(y>0) edge(near[i],near[i-w],p,p+1);
+    }
+    this.borders=[];
+    for(const {a,b,points} of groups.values()) {
+      const walk=start=>{
+        const path=[];
+        let p=start;
+        while(true) {
+          path.push([p%stride,Math.floor(p/stride)]);
+          const next=points.get(p).pop();
+          if(next===undefined) break;
+          const adj=points.get(next);
+          adj.splice(adj.indexOf(p),1);
+          p=next;
+        }
+        const line=[path[0]];
+        for(let j=2;j<path.length-2;j+=3) {
+          const [x,y]=path[j];
+          line.push([(path[j-1][0]+x*2+path[j+1][0])/4,(path[j-1][1]+y*2+path[j+1][1])/4]);
+        }
+        line.push(path[path.length-1]);
+        this.borders.push({a,b,line});
+      };
+      for(const [start,list] of points) if(list.length===1) walk(start);
+      for(const [start,list] of points) while(list.length) walk(start);
+    }
   }
 
   paint() {
-    const { w, h, theme } = this;
-    const d = this.image.data;
-    const cities = this.world.cities;
-    const owners = cities.map((c) => c.owner);
-    const colors = cities.map((c) => (c.owner === NEUTRAL ? null : hexToRgb((this.atlas && candy[c.owner]) || this.world.faction(c.owner).color)));
-    const [lr, lg, lb] = this.atlas ? [252, 249, 239] : theme.land;
-    const [sr, sg, sb] = this.atlas ? [191, 226, 241] : theme.sea;
-    const [hr, hg, hb] = theme.seaShallow;
-    const [br, bg, bb] = this.atlas ? [255, 255, 255] : theme.border;
-    const thr = this.threshold;
-    const tint = this.atlas ? 0.9 : 0.45;
-    for (let py = 0; py < h; py++) {
-      for (let px = 0; px < w; px++) {
-        const i = py * w + px;
-        const o = i * 4;
-        const nz = this.noise[i];
-        let r;
-        let g;
-        let b;
-        if (!this.isLand[i]) {
-          // 海：靠近海岸更浅
-          const k = Math.min(1, Math.max(0, (this.field[i] - (thr - 0.3)) / 0.3));
-          const v = 0.94 + nz * 0.1;
-          r = (sr + (hr - sr) * k) * v;
-          g = (sg + (hg - sg) * k) * v;
-          b = (sb + (hb - sb) * k) * v;
-        } else {
-          const v = 0.93 + nz * 0.12 + (this.atlas ? (hash2(px, py, 17) - 0.5) * 0.045 : 0);
-          r = lr * v;
-          g = lg * v;
-          b = lb * v;
-          const ci = this.near[i];
-          const col = colors[ci];
-          if (col) {
-            r += (col[0] - r) * tint;
-            g += (col[1] - g) * tint;
-            b += (col[2] - b) * tint;
-          }
-          // 海岸线
-          const coast = (px > 0 && !this.isLand[i - 1]) || (px < w - 1 && !this.isLand[i + 1])
-            || (py > 0 && !this.isLand[i - w]) || (py < h - 1 && !this.isLand[i + w]);
-          if (coast) {
-            r += (br - r) * 0.55;
-            g += (bg - g) * 0.55;
-            b += (bb - b) * 0.55;
-          } else {
-            // 地块边界：不同主人用深线，同主人用淡线
-            const right = px < w - 1 ? this.near[i + 1] : ci;
-            const down = py < h - 1 ? this.near[i + w] : ci;
-            let other = right !== ci ? right : down !== ci ? down : -1;
-            if (this.atlas) {
-              const left = px ? this.near[i - 1] : ci;
-              const up = py ? this.near[i - w] : ci;
-              if (left >= 0 && owners[left] !== owners[ci]) other = left;
-              if (up >= 0 && owners[up] !== owners[ci]) other = up;
-            }
-            if (other >= 0) {
-              const foreign = owners[other] !== owners[ci];
-              const k = this.overview ? Number(foreign) : this.atlas ? (foreign ? 1 : 0.48) : (foreign ? 0.6 : 0.14);
-              r += (br - r) * k;
-              g += (bg - g) * k;
-              b += (bb - b) * k;
-            }
-          }
-        }
-        if (this.relief && this.isLand[i]) {
-          const ink = 1 + (Math.min(1.06, this.relief[i] / 223) - 1) * 0.07;
-          r *= ink;
-          g *= ink;
-          b *= ink;
-        }
-        d[o] = r;
-        d[o + 1] = g;
-        d[o + 2] = b;
-        d[o + 3] = 255;
-      }
+    const {w,h,near,shade}=this;
+    const owners=this.world.cities.map(c=>c.owner);
+    const colors=owners.map(id=>id===NEUTRAL ? [255,237,195] : hexToRgb(candy[id] || this.world.faction(id).color));
+    const d=this.image.data, sea=[102,202,246];
+    for(let i=0;i<w*h;i++) {
+      const o=i*4, id=near[i], delta=shade[i];
+      const rgb=id<0 ? sea : colors[id];
+      d[o]=rgb[0]+delta;
+      d[o+1]=rgb[1]+delta;
+      d[o+2]=rgb[2]+delta*.8;
+      d[o+3]=255;
     }
-    this.ctx.putImageData(this.image, 0, 0);
-    if (this.atlas) this.drawGeography();
+    this.ctx.putImageData(this.image,0,0);
+    if (!this.overview) this.ctx.drawImage(this.details,0,0);
+    this.drawGeography(owners);
     this.tex.refresh();
+    this.revision++;
   }
 
-  drawGeography() {
-    const ctx = this.ctx;
+  drawGeography(owners) {
+    const ctx=this.ctx;
     ctx.save();
+    ctx.lineCap=ctx.lineJoin='round';
+    const trace = line => {
+      ctx.moveTo(...line[0]);
+      for(let i=1;i<line.length-1;i++) {
+        const [x,y]=line[i], [u,v]=line[i+1];
+        ctx.quadraticCurveTo(x,y,(x+u)/2,(y+v)/2);
+      }
+      ctx.lineTo(...line[line.length-1]);
+    };
+    // A pale surf band and a thin sandy rim soften the transition to water.
+    ctx.beginPath();
+    for(const {a,b,line} of this.borders) if(a<0 || b<0) trace(line);
+    for (const [width,color] of [[22,'#acfff932'],[14,'#b8fff577'],[9,'#fff3b4']]) {
+      ctx.lineWidth=width; ctx.strokeStyle=color; ctx.stroke();
+    }
+    ctx.beginPath();
+    for(const {a,b,line} of this.borders) {
+      if(a>=0 && b>=0 && owners[a]===owners[b]) continue;
+      trace(line);
+    }
+    ctx.translate(0,1.6);
+    ctx.lineWidth=8;
+    ctx.strokeStyle='rgba(112,48,47,.11)';
+    ctx.stroke();
+    ctx.translate(0,-1.6);
+    ctx.lineWidth=this.overview ? 5 : 5.8;
+    ctx.strokeStyle='rgba(146,84,72,.18)';
+    ctx.stroke();
+    ctx.lineWidth=this.overview ? 3.6 : 4.1;
+    ctx.strokeStyle='#fffdf7';
+    ctx.stroke();
     ctx.scale(1 / this.scale, 1 / this.scale);
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#61ace0';
-    ctx.lineWidth = 5;
-    for (const river of this.atlas.rivers) {
-      ctx.beginPath();
-      ctx.moveTo(...river[0]);
-      for (let i = 1; i < river.length - 1; i++) {
-        const [x,y] = river[i];
-        const [nx,ny] = river[i + 1];
-        ctx.quadraticCurveTo(x,y,(x+nx)/2,(y+ny)/2);
-      }
-      ctx.lineTo(...river[river.length - 1]);
-      ctx.stroke();
-    }
-    if (this.relief) { ctx.restore(); return; }
-    // 太行、秦岭及战区外围采用低对比的山脊排线。
-    ctx.strokeStyle = 'rgba(92,75,51,0.29)';
-    ctx.lineWidth = 1.8;
-    for (const [x,y,dx,dy] of [[690,255,48,414],[60,1060,485,45],[15,52,840,33],[75,1340,274,-68],[53,1720,477,51]]) {
-      ctx.beginPath();
-      for (let j = 0; j < 100; j++) {
-        const t = hash2(j,x,12);
-        const mx = x + dx*t + (hash2(j,y,7)-0.5)*65;
-        const my = y + dy*t + (hash2(j,x,31)-0.5)*68;
-        const h = 6 + hash2(j,y,4)*15;
-        ctx.moveTo(mx-h,my+h*0.7);
-        ctx.lineTo(mx,my-h*0.4);
-        ctx.lineTo(mx+h*0.35,my);
-        ctx.lineTo(mx+h,my+h*0.6);
-      }
-      ctx.stroke();
-    }
+    renderRivers(ctx,this.water.rivers,this.overview);
     ctx.restore();
   }
 }

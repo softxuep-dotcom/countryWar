@@ -18,8 +18,8 @@ createServer(async (req, res) => {
       return;
     }
     const path = resolve(root, '.' + decodeURIComponent(url.pathname));
-    if (!path.startsWith(root + sep) || !['.js', '.json'].includes(extname(path))) { res.writeHead(404).end(); return; }
-    res.setHeader('Content-Type', extname(path) === '.js' ? 'text/javascript; charset=utf-8' : 'application/json');
+    if (!path.startsWith(root + sep) || !['.js','.json','.jpg','.png'].includes(extname(path))) { res.writeHead(404).end(); return; }
+    res.setHeader('Content-Type', ({'.js':'text/javascript; charset=utf-8','.jpg':'image/jpeg','.png':'image/png'})[extname(path)] || 'application/json');
     res.setHeader('Cache-Control', 'no-store');
     res.end(await readFile(path));
   } catch {
