@@ -199,7 +199,7 @@ export class AIController {
     for (const src of mine) {
       if (src.troops < this.p.minAttack) continue;
       for (const { target, path } of this.reachable(src.id)) {
-        if (!w.isHostile(this.id, target.owner)) continue;
+        if (!w.canAttack(this.id, target)) continue;
         const avail = this.available(src, target.id);
         if (avail < 4) continue;
         if (!groups.has(target)) groups.set(target, []);
@@ -253,7 +253,7 @@ export class AIController {
     for (const c of this.mine()) {
       for (const { to } of w.adj[c.id]) {
         const t = w.cities[to];
-        if (t.owner === this.id || t.owner === NEUTRAL || !w.isHostile(this.id, t.owner) || t.troops < 20) continue;
+        if (t.owner === NEUTRAL || !w.canAttack(this.id, t) || t.troops < 20) continue;
         const score = t.troops * (t.owner === w.player ? this.playerBiasNow : 1);
         if (!best || score > best.score) best = { t, score };
       }

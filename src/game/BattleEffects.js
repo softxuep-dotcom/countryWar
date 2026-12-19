@@ -44,6 +44,7 @@ export class BattleEffects {
     this.labels = [];
     this.conquest = new Conquest(scene);
     this.rewards = [];
+    this.regaliaShine = scene.skin==='tally' && !globalThis.window?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     this.shine = scene.toHud(scene.add.graphics().setDepth(107));
     this.events = [];
     this.clock = 0;
@@ -156,12 +157,39 @@ export class BattleEffects {
 
   cityEffects(k) {
     const s = this.scene, g = this.behind, view = s.cameras.main.worldView;
+    if (this.regaliaShine && !s.drag && !s.skillMode) {
+      const capital=s.world.capitalOf(s.world.player);
+      const phase=this.clock%3200;
+      if (phase<820 && s.world.isCapital(capital) && !s.threatenedIds.has(capital.id)) {
+        const r=s.cityRadius(capital);
+        for (const [x,y,delay] of [[-.99,-.75,0],[.05,-1.35,260]]) {
+          const a=(phase-delay)/560;
+          if(a<=0 || a>=1) continue;
+          const size=r*.34*Math.sin(Math.PI*a);
+          glint(this.front,capital.x+x*r,capital.y+y*r,size*1.45,0xffba17,.93);
+          glint(this.front,capital.x+x*r,capital.y+y*r,size,0xfffbd2,1);
+        }
+      }
+    }
     for (const c of s.world.cities) {
       if (!view.contains(c.x,c.y)) continue;
       const target = s.skillMode==='fire' && s.world.isHostile(s.world.player,c.owner);
       const burning = c.burnUntil>s.world.time;
-      if (!burning && !target) continue;
+      const protection = s.world.protectionLeft(c);
+      if (!burning && !target && !protection) continue;
       const r = s.cityRadius(c);
+      if (protection) {
+        const radius = r*1.26 + k * (12 + 2*Math.sin(this.clock*.005));
+        const alpha = protection < 2 ? .6 + .35*Math.cos(this.clock*.014) : .92;
+        g.fillStyle(0x56efff,.26).fillCircle(c.x,c.y,radius);
+        g.lineStyle(9*k,0x006d95,alpha).strokeCircle(c.x,c.y,radius);
+        g.lineStyle(5*k,0x75ffff,alpha).strokeCircle(c.x,c.y,radius);
+        g.lineStyle(2*k,0xffffff,alpha).strokeCircle(c.x,c.y,radius+3*k);
+        for (let i=0;i<3;i++) {
+          const a=i*TAU/3 + this.clock*.001;
+          glint(g,c.x+radius*Math.cos(a),c.y+radius*Math.sin(a),9*k,0xffffff,alpha);
+        }
+      }
       if (target) {
         const radius = r+(10+2*Math.sin(this.clock*.007))*k;
         for(let i=0;i<4;i++) {

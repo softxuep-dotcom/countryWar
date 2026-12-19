@@ -3,7 +3,7 @@
 
 import {
   CITY_TYPES, LEVEL_MULT, MAX_LEVEL, UPGRADE_COST, ARMY_SPEED, SEA_SPEED_MULT,
-  FALLEN_TROOP_MULT, SKILLS, NEUTRAL,
+  ADS, FALLEN_TROOP_MULT, SKILLS, NEUTRAL,
 } from '../config.js';
 
 const CLASH_RANGE = 14; // 两支相向部队相距多少像素即交战
@@ -54,6 +54,7 @@ export class World {
         troops: c.troops ?? 10,
         level: 1,
         burnUntil: -1,
+        protectedUntil: 0,
         radius: CITY_TYPES[effType].radius,
       };
     });
@@ -110,6 +111,8 @@ export class World {
 
   // 没有结盟：不同势力（含中立）之间都可以互相攻击
   isHostile(a, b) { return a !== b; }
+  protectionLeft(c) { return c ? Math.max(0, c.protectedUntil - this.time) : 0; }
+  canAttack(owner, city) { return this.isHostile(owner, city.owner) && !this.protectionLeft(city); }
 
   isFrontline(c) {
     return this.adj[c.id].some((n) => this.cities[n.to].owner !== c.owner);
@@ -171,7 +174,7 @@ export class World {
     const src = this.cities[from];
     const dst = this.cities[to];
     if (!src || !dst || from === to || src.owner !== owner) return null;
-    if (dst.owner !== owner && dst.owner !== NEUTRAL && !this.isHostile(owner, dst.owner)) return null;
+    if (dst.owner !== owner && !this.canAttack(owner, dst)) return null;
     return this.findPath(owner, from, to);
   }
 
@@ -221,6 +224,7 @@ export class World {
     const src = this.cities[path[0]];
     if (owner === NEUTRAL || src.owner !== owner) return null;
     const dst = this.cities[path[path.length - 1]];
+    if (dst.owner !== owner && !this.canAttack(owner, dst)) return null;
     const limit = dst.owner === owner ? this.reinforcementRoom(dst) : Infinity;
     const n = Math.floor(Math.min(count, src.troops, limit));
     if (n < 1) return null;
@@ -274,7 +278,7 @@ export class World {
     const s = SKILLS.fire;
     const f = this.factions.get(owner);
     const c = this.cities[cityId];
-    if (!f || !c || c.owner === owner || !this.isHostile(owner, c.owner)) return false;
+    if (!f?.alive || !c || !this.canAttack(owner, c)) return false;
     if (this.cooldownLeft(owner, 'fire') > 0 || (!free && f.gold < s.cost)) return false;
     if (!free) f.gold -= s.cost;
     this.cooldowns.set(`${owner}:fire`, this.time + s.cooldown);
@@ -296,7 +300,7 @@ export class World {
     return {
       time: this.time,
       stats: { ...this.stats },
-      cities: this.cities.map((c) => [c.owner, c.troops, c.level, c.wild, c.burnUntil]),
+      cities: this.cities.map((c) => [c.owner, c.troops, c.level, c.wild, c.burnUntil, c.protectedUntil]),
       factions: Object.fromEntries([...this.factions.values()].map((f) => [f.id, [f.alive, f.gold]])),
       armies: this.armies.filter(a => !a.dead).map(({ id, owner, count, path, seg, t, returning }) =>
         ({ id, owner, count, path: [...path], seg, t, returning })),
@@ -333,14 +337,18 @@ export class World {
   restore(snap) {
     if (!snap || !Array.isArray(snap.cities) || snap.cities.length !== this.cities.length) return false;
     if (snap.time != null && (!Number.isFinite(snap.time) || snap.time < 0)) return false;
-    for (const state of Object.values(snap.factions || {})) {
+    // 最早的战役存档也会写全各国。漏掉亡国方会沿用新局的存活状态，导致无法一统。
+    for (const { id, capital } of this.factions.values()) {
+      const state = snap.factions?.[id];
       if (!Array.isArray(state) || typeof state[0] !== 'boolean' || !Number.isFinite(state[1])) return false;
+      if (state[0] && capital >= 0 && snap.cities[capital]?.[0] !== id) return false;
     }
     for (const row of snap.cities) {
       if (!Array.isArray(row) || (row[0] !== NEUTRAL && !this.factions.has(row[0])) ||
           !Number.isFinite(row[1]) || row[1] < 0 || !Number.isInteger(row[2]) || !LEVEL_MULT[row[2]]) return false;
     }
-    snap.cities.forEach(([owner, troops, level, wild, burnUntil], i) => {
+    this.time = snap.time || 0;
+    snap.cities.forEach(([owner, troops, level, wild, burnUntil, protectedUntil], i) => {
       const c = this.cities[i];
       c.owner = owner;
       // 旧档无法区分曾被占领的初始中立城，按开局归属保守推断。
@@ -348,13 +356,11 @@ export class World {
       c.level = level;
       c.troops = Math.min(troops, this.capOf(c));
       c.burnUntil = Number.isFinite(burnUntil) ? burnUntil : -1;
+      c.protectedUntil = owner !== NEUTRAL && Number.isFinite(protectedUntil)
+        ? Math.min(protectedUntil, this.time + Math.max(ADS.reviveProtection, ADS.retryProtection)) : 0;
       c.radius = this.typeOf(c).radius;
     });
-    for (const [id, [alive, gold]] of Object.entries(snap.factions || {})) {
-      const f = this.factions.get(id);
-      if (f) { f.alive = alive; f.gold = gold; }
-    }
-    this.time = snap.time || 0;
+    for (const f of this.factions.values()) [f.alive, f.gold] = snap.factions[f.id];
     this.stats = { captured: 0, lost: 0, sent: 0, ...snap.stats };
     this.restoreArmies(snap.armies);
     this.events = [];
@@ -420,6 +426,12 @@ export class World {
       if (count < a.count) this.withdraw(a, a.count - count);
       return;
     }
+    // 存档中的旧军令可能已到城下，也可能只把该城当作中转站。
+    if (this.protectionLeft(node)) {
+      this.withdraw(a, a.count);
+      this.events.push({ type: 'repelled', city: node.id, owner: a.owner, count: a.count });
+      return;
+    }
     const def = this.defOf(node);
     const defenders = node.troops * def;
     if (a.count > defenders + 1e-6) {
@@ -456,6 +468,7 @@ export class World {
     city.level = 1;
     city.troops = Math.min(troops, this.capOf(city));
     city.burnUntil = -1;
+    city.protectedUntil = 0;
     city.radius = this.typeOf(city).radius;
     const nf = this.factions.get(newOwner);
     if (nf) nf.gold += bounty;
@@ -479,6 +492,7 @@ export class World {
       c.troops = Math.min(this.capOf(c), Math.floor(c.troops * FALLEN_TROOP_MULT));
       c.level = 1;
       c.burnUntil = -1;
+      c.protectedUntil = 0;
       c.radius = this.typeOf(c).radius;
     }
     for (const a of this.armies) if (a.owner === fid) a.dead = true;
@@ -486,9 +500,17 @@ export class World {
     this.events.push({ type: 'fall', faction: fid, by, city: capital.id });
   }
 
-  // ① 援军复活：收复都城（守军 troops），灭国时变成中立、现在仍是中立的残城一并收回；
-  // 正冲着这些城去的敌军就地溃散。只对刚刚亡国的一方有效。
-  revive(fid, troops) {
+  // 只在战败后读档调用。保留当时的兵力与行军，普通读档不能刷新保护。
+  resumeAfterDefeat() {
+    const capital = this.capitalOf(this.player);
+    if (this.result || !this.faction(this.player)?.alive || capital?.owner !== this.player) return false;
+    capital.burnUntil = -1;
+    capital.protectedUntil = Math.max(capital.protectedUntil, this.time + ADS.retryProtection);
+    return true;
+  }
+
+  // ① 援军复活：收复都城和仍中立的残城，正冲着这些城去的敌军就地溃散。
+  revive(fid, troops = ADS.reviveTroops) {
     const f = this.factions.get(fid);
     const fall = this.lastFall.get(fid);
     if (!f || f.alive || !fall) return false;
@@ -498,7 +520,6 @@ export class World {
     capital.wild = false;
     capital.level = 1;
     capital.troops = Math.min(troops, this.capOf(capital));
-    capital.burnUntil = -1;
     capital.radius = this.typeOf(capital).radius;
     const back = new Set([capital.id]);
     for (const id of fall.cities) {
@@ -510,7 +531,15 @@ export class World {
         back.add(id);
       }
     }
-    for (const a of this.armies) if (a.owner !== fid && back.has(a.target)) a.dead = true;
+    for (const id of back) {
+      const c = this.cities[id];
+      c.burnUntil = -1;
+      c.protectedUntil = this.time + ADS.reviveProtection;
+    }
+    // 改旗后，尚未走过的中转城也会触发攻城。已通过的路段不影响后续行军。
+    for (const a of this.armies) {
+      if (a.owner !== fid && a.path.some((id, i) => i > a.seg && back.has(id))) a.dead = true;
+    }
     this.armies = this.armies.filter((a) => !a.dead);
     this.lastFall.delete(fid);
     this.result = null;

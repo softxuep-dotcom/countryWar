@@ -88,7 +88,7 @@ async function files(dir) {
   }
   return list;
 }
-const battleAssets = ['atlas-relief.jpg', 'royal-landscape.jpg', 'royal-items.png'];
+const battleAssets = ['atlas-relief.jpg', 'royal-landscape.jpg', 'royal-items.png', 'regalia.png'];
 for (const asset of battleAssets) await copyFile(resolve(root, 'public', asset), resolve(out, asset));
 const entries = await files(out);
 for (const f of entries) {

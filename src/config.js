@@ -50,6 +50,8 @@ export const COINS = {
 export const ADS = {
   startBonus: 15, // ② 开局加兵：都城多带的兵
   reviveTroops: 25, // ① 援军复活：收复都城后的守军
+  reviveProtection: 12, // 援军收复的城池免受攻城和火攻（游戏内秒）
+  retryProtection: 6, // 战败后从存档再战，仅保护都城
   adsToUnlock: 3, // ⑥ 看几次广告解锁一件
   interstitialGapMs: 180000, // ④ 两次插屏至少间隔 3 分钟
   interstitialMinGames: 2, // ④ 打完前两局不放插屏

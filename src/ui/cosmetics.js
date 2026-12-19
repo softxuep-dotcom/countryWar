@@ -1,283 +1,177 @@
-// 皮肤和国旗的绘制（全部程序画，没有图片资源；美术定稿后可以换成贴图）。
-// - drawSkin：在城池球外圈画边框和纹饰，不改球的底色，兵力数字不被挡住
-// - drawFlag：画一面带旗杆的旗，旗色 = 本国颜色
-// - flagView / ballView：带文字的完整版本，给都城、首页形象位、府库预览用
-import Phaser from 'phaser';
 import { flagDef } from '../data/cosmetics.js';
 import { text } from './widgets.js';
 
-const TAU = Math.PI * 2;
+const ink = '#241534', cream = '#fffdf0';
+const tail = [0, 77];
+const wave = [33, -5, 65, 19, 96, 6];
+const hem = [65, 91, 35, 66, ...tail];
 
-function studs(g, x, y, r, n, color, size, offset = 0) {
-  g.fillStyle(color, 1);
-  for (let i = 0; i < n; i++) {
-    const a = offset + (i / n) * TAU;
-    g.fillCircle(x + Math.cos(a) * r, y + Math.sin(a) * r, size);
-  }
+// 旗杆在左，旗面宽约 100。国字的位置按旗形留白，避开尾羽、卷轴和尖角。
+// 路径中的四元组、六元组分别是二次和三次贝塞尔曲线。
+const designs = {
+  plain:   { x: 49, y: 42, cloth: [[0, 6], wave, [96, 78], hem] },
+  cloud:   { x: 44, y: 41, cloth: [[0, 6], wave, [110, 23, 91, 39], [106, 55, 92, 73], hem] },
+  thunder: { x: 40, y: 41, cloth: [[0, 6], wave, [84, 35], [100, 35], [72, 84], [68, 74], tail] },
+  swallow: { x: 39, y: 42, cloth: [[0, 6], wave, [70, 42], [97, 78], hem] },
+  fang:    { x: 48, y: 36, cloth: [[0, 5], [94, 5], [94, 87], [71, 66], [47, 91], [24, 66], [0, 87]] },
+  long:    { x: 38, y: 42, cloth: [[0, 5], [75, 5], [75, 111], [38, 92], [0, 111]] },
+  k_qin:   { x: 39, y: 39, cloth: [[0, 6], [58, 9, 98, -4], [86, 20, 70, 27], [94, 23],
+    [70, 49], [96, 88], [68, 76, ...tail]] },
+  k_chu:   { x: 39, y: 40, cloth: [[0, 5], [32, -5, 56, 15, 83, 1], [69, 53, 92, 97],
+    [73, 92, 62, 80], [58, 99, 74, 116], [30, 102, 29, 78], [20, 100, 0, 100]] },
+  k_yan:   { x: 49, y: 37, cloth: [[0, 10], [20, 10], [20, 2], [35, 2], [35, -6], [63, -6],
+    [63, 2], [78, 2], [78, 10], [96, 10], [96, 80], [0, 80]] },
+  k_zhao:  { x: 38, y: 41, cloth: [[0, 5], [94, 5], [70, 31], [92, 41], [70, 51], [94, 77], tail] },
+  k_qi:    { x: 47, y: 40, cloth: [[0, 4], [47, 16, 91, 4], [91, 77], [47, 89, ...tail]] },
+  k_wei:   { x: 46, y: 39, cloth: [[0, 4], [45, 14, 92, 4], [92, 59], [77, 83], [46, 98],
+    [15, 83], [0, 59]] },
+  k_han:   { x: 38, y: 40, cloth: [[0, 4], [92, 4], [76, 41], [92, 79], [69, 70], [49, 86],
+    [25, 70], tail] },
+};
+for (const d of Object.values(designs)) {
+  d.polygon = d.cloth.map(p => ({ x: p[p.length-2], y: p[p.length-1] }));
 }
 
-function arc(g, x, y, r, from, to, width, color, alpha = 1) {
-  g.lineStyle(width, color, alpha);
-  g.beginPath();
-  g.arc(x, y, r, from, to, false);
-  g.strokePath();
+function path(c, points, fill, stroke, width) {
+  c.beginPath();
+  c.moveTo(...points[0]);
+  for (const p of points.slice(1)) {
+    if (p.length === 6) c.bezierCurveTo(...p);
+    else if (p.length === 4) c.quadraticCurveTo(...p);
+    else c.lineTo(...p);
+  }
+  if (fill) { c.closePath(); c.fillStyle = fill; c.fill(); }
+  if (stroke) { c.lineWidth = width; c.strokeStyle = stroke; c.stroke(); }
 }
 
-// 在 (x, y) 半径 r 的城池球上画皮肤。plain 什么都不画。
-export function drawSkin(g, x, y, r, skinId) {
-  const k = r / 34;
-  // 让小图标也能靠轮廓辨认装扮。翼饰停在脸颊两侧，避开表情、冠冕与兵数。
-  const trims={
-    bronze:[0x49352e,0x329887,0xfad379], jade:[0x0c6561,0x65f9bd,0xedfff2],
-    lacquer:[0x241728,0xe24938,0xffbd59], pottery:[0x693428,0xc26f39,0xffcf92],
-    mirror:[0x3f4472,0x93ceff,0xffffff], goldcake:[0x954109,0xffac12,0xfffc92],
-    silk:[0x93204c,0xff6486,0xffecc0], tally:[0x262435,0xff9e12,0xffeb7f],
-  };
-  if (!trims[skinId]) return;
-  const [edge,body,light]=trims[skinId];
-  const badge=(s,pts,fill,stroke=edge,line=2.2)=>{
-    const path=pts.map(([u,v])=>({x:x+s*u*k,y:y+v*k}));
-    g.fillStyle(fill).fillPoints(path,true);
-    if(line) g.lineStyle(line*k,stroke).strokePoints(path,true,true);
-  };
-  g.lineStyle(9*k,edge).strokeCircle(x,y,r);
-  for(const s of [-1,1]){
-    if (skinId==='goldcake' || skinId==='bronze') {
-      for(const i of [0,1,2]) {
-        const h=i*9-21;
-        badge(s,[[29,h+4],[49-i*2,h-6],[46-i*2,h+5],[33,h+17]],body);
-        badge(s,[[32,h+5],[47-i*2,h-4],[43-i*2,h+2]],light,0,0);
+function gradient(c, x, y, ...colors) {
+  const g = c.createLinearGradient(0, 0, x, y);
+  colors.forEach((color, i) => g.addColorStop(i / (colors.length - 1), color));
+  return g;
+}
+
+// 专属旗的纹饰顺着旗沿排布，中心始终只显示当前出战的国名。
+function insignia(c, f, gold) {
+  const metal = points => path(c, points, gold, '#6b3423', 2.4);
+  switch (f.pattern) {
+    case 'cloud':
+      for (const [x, y] of f.shape === 'long' ? [[23, 82], [48, 78]] : [[18, 60], [79, 32]]) {
+        path(c, [[x-11, y+5], [x+13, y+5, x+10, y-10, x, y-10], [x-10, y-10, x-6, y+1, x, y-2]], null, cream, 4);
       }
-    } else if(skinId==='tally'){
-      badge(s,[[19,-25],[40,-38],[36,-15],[43,-4],[36,10],[27,5],[35,-6],[23,-11]],body);
-      badge(s,[[26,-24],[36,-32],[33,-20]],edge,0,0);
-      badge(s,[[19,-7],[32,-12],[25,-3]],edge,0,0);
-    } else if(skinId==='silk'){
-      badge(s,[[31,-9],[46,0],[45,16],[54,21],[40,25],[34,10],[28,8]],body);
-      badge(s,[[35,0],[43,4],[43,13]],light,0,0);
-    } else if(skinId==='lacquer' || skinId==='pottery'){
-      for(let i=0;i<3;i++){
-        const v=i*10-15;
-        badge(s,[[30,v],[41+i,v-5],[45+i,v+6],[33,v+9]],body);
-        g.fillStyle(light).fillCircle(x+s*(39+i)*k,y+(v+2)*k,2*k);
+      break;
+    case 'thunder':
+      metal([[75, 16], [89, 15], [77, 37], [91, 37], [67, 72], [74, 46], [62, 46]]);
+      break;
+    case 'bird':
+      path(c, [[53, 12], [70, 12, 92, 3], [74, 21], [81, 23], [63, 35], [68, 20]], ink);
+      path(c, [[17, 66], [58, 72, 65, 50], [86, 80], [65, 70], [59, 75]], ink);
+      break;
+    case 'phoenix':
+      metal([[12, 89], [27, 79, 18, 57], [43, 82, 46, 61], [52, 93, 67, 46], [67, 74, 81, 87],
+        [57, 77], [54, 98, 61, 105], [29, 88, 31, 69], [24, 85, 12, 89]]);
+      break;
+    case 'terrace':
+      for (let i = 0; i < 3; i++) {
+        const x = 32 - i * 12, y = 60 + i * 6;
+        metal([[x, y], [98-x, y], [102-x, y+5], [x-4, y+5]]);
       }
-    } else {
-      badge(s,[[33,-23],[45,-6],[34,13],[24,-6]],body);
-      badge(s,[[33,-20],[35,-6],[27,-6]],light,0,0);
-      badge(s,[[35,-5],[41,-5],[34,9]],edge,0,0);
-    }
-  }
-  switch (skinId) {
-    case 'bronze':
-      g.lineStyle(6 * k, 0xb08d57, 1).strokeCircle(x, y, r);
-      g.lineStyle(2 * k, 0x5e4524, 1).strokeCircle(x, y, r + 3.5 * k);
-      studs(g, x, y, r, 8, 0xe2c48a, 2.2 * k, Math.PI / 8);
       break;
-    case 'jade':
-      g.lineStyle(7 * k, 0x8fd1b0, 1).strokeCircle(x, y, r);
-      g.lineStyle(1.5 * k, 0xe6fff2, 0.9).strokeCircle(x, y, r + 3.5 * k);
-      g.lineStyle(2 * k, 0xc8f0dc, 0.7).strokeCircle(x, y, r * 0.78);
-      studs(g, x, y, r, 12, 0x5fae88, 1.4 * k);
+    case 'arrow':
+      metal([[62, 36], [78, 36], [73, 27], [102, 41], [73, 55], [78, 46], [62, 46]]);
       break;
-    case 'lacquer':
-      g.lineStyle(7 * k, 0x1a1210, 1).strokeCircle(x, y, r);
-      g.lineStyle(2 * k, 0xc0392b, 1).strokeCircle(x, y, r);
-      studs(g, x, y, r + 3.5 * k, 4, 0xc0392b, 2.4 * k, Math.PI / 4);
+    case 'scroll':
+      path(c, [[87, 0], [87, 81]], null, ink, 19);
+      path(c, [[87, 0], [87, 81]], null, gold, 13);
+      path(c, [[85, 10], [85, 71]], null, cream, 4);
+      for (const y of [11, 69]) path(c, [[79, y], [95, y]], null, '#9f401a', 4);
       break;
-    case 'pottery':
-      g.lineStyle(6 * k, 0xa0522d, 1).strokeCircle(x, y, r);
-      g.lineStyle(1.5 * k, 0x5c2e14, 1).strokeCircle(x, y, r + 3 * k);
-      studs(g, x, y, r, 9, 0x5c2e14, 1.6 * k, 0.3);
+    case 'shield':
+      path(c, [[12, 59], [46, 78], [80, 59], [73, 74], [46, 90], [18, 74]], gold);
+      metal([[46, 64], [56, 74], [46, 86], [36, 74]]);
+      path(c, [[46, 69], [51, 74], [46, 80], [41, 74]], '#ac1b59');
       break;
-    case 'mirror':
-      g.lineStyle(6 * k, 0xcfd6dc, 1).strokeCircle(x, y, r);
-      g.lineStyle(2 * k, 0x6f7a84, 1).strokeCircle(x, y, r + 3.5 * k);
-      arc(g, x, y, r - 7 * k, -2.5, -1.5, 3 * k, 0xffffff, 0.85);
-      break;
-    case 'goldcake':
-      g.lineStyle(7 * k, 0xf2c14e, 1).strokeCircle(x, y, r);
-      g.lineStyle(2 * k, 0x8a6414, 1).strokeCircle(x, y, r + 4 * k);
-      studs(g, x, y, r, 6, 0xfff1b8, 2 * k);
-      break;
-    case 'silk':
-      g.lineStyle(3 * k, 0xf4ead2, 1).strokeCircle(x, y, r + 1 * k);
-      g.lineStyle(2 * k, 0xb8860b, 1).strokeCircle(x, y, r + 5 * k);
-      studs(g, x, y, r + 5 * k, 6, 0xf4ead2, 3.2 * k, Math.PI / 6);
-      studs(g, x, y, r + 5 * k, 6, 0xc0392b, 1.4 * k, Math.PI / 6);
-      break;
-    case 'tally':
-      // 虎符：左右两半合在一起
-      arc(g, x, y, r, Math.PI / 2, Math.PI * 1.5, 7 * k, 0xe0b13a);
-      arc(g, x, y, r, -Math.PI / 2, Math.PI / 2, 7 * k, 0x5a4026);
-      g.lineStyle(2 * k, 0x1a120b, 1).lineBetween(x, y - r - 5 * k, x, y - r + 5 * k).lineBetween(x, y + r - 5 * k, x, y + r + 5 * k);
-      break;
-    default:
+    case 'bow':
+      path(c, [[91, 0], [52, 40, 91, 82]], null, ink, 12);
+      path(c, [[91, 0], [52, 40, 91, 82]], null, gold, 7);
+      metal([[64, 37], [88, 37], [85, 29], [102, 41], [85, 53], [88, 45], [64, 45]]);
       break;
   }
 }
 
-// 旗面轮廓（左上角 bx, by，宽 bw，高 bh）
-function bannerPoints(shape, bx, by, bw, bh) {
-  const P = (x, y) => new Phaser.Math.Vector2(x, y);
-  if (shape === 'swallow') {
-    return [P(bx, by), P(bx + bw, by), P(bx + bw * 0.7, by + bh / 2), P(bx + bw, by + bh), P(bx, by + bh)];
-  }
-  if (shape === 'fang') {
-    const pts = [P(bx, by), P(bx + bw, by), P(bx + bw, by + bh * 0.78)];
-    const teeth = 4;
-    for (let i = teeth; i >= 0; i--) {
-      const x = bx + (bw * i) / teeth;
-      pts.push(P(x, i % 2 ? by + bh : by + bh * 0.78));
+const height = f => f.shape === 'long' ? 137 : 116;
+const W = 128, H = 168, left = 16, base = 161;
+
+// 按样式和国色缓存贴图，同一面旗在府库、首页和都城共用，缩放不重新绘制。
+function flagTexture(scene, f, color) {
+  const key = 'banner-' + f.id + '-' + color;
+  if (scene.textures.exists(key)) return key;
+  const tex = scene.textures.createCanvas(key, W * 1.5, H * 1.5);
+  const c = tex.getContext();
+  c.scale(1.5, 1.5);
+  c.translate(left, base - height(f));
+  c.lineJoin = c.lineCap = 'round';
+  const gold = gradient(c, 32, 90, '#ffba06', '#ffffa0', '#ff9d0b', '#fff176', '#e57b07', '#ffd63d');
+  const cloth = designs[f.id].cloth;
+  const pole = [[0, -3], [0, height(f)-5]];
+  const finial = [[0, -16], [10, -3], [0, 10], [-10, -3]];
+  const body = '#' + color.toString(16).padStart(6, '0');
+
+  path(c, pole, null, cream, 22);
+  path(c, finial, cream, cream, 11);
+  path(c, cloth, body, cream, f.trim ? 26 : 22);
+  path(c, cloth, body, ink, f.trim ? 18 : 15);
+  path(c, cloth, body, f.trim ? gold : cream, f.trim ? 12 : 6);
+  path(c, cloth, gradient(c, 96, 0, 'rgba(44,18,40,.45)', 'rgba(255,252,228,.07)',
+    'rgba(39,21,65,.24)', 'rgba(255,255,255,0)', 'rgba(65,19,52,.32)'));
+  path(c, cloth, gradient(c, 0, 82, 'rgba(255,253,233,.28)', 'rgba(255,253,240,0)', 'rgba(51,21,59,.32)'),
+    f.trim ? '#723413' : null, 2);
+  path(c, [[8, 10], [31, 5, 48, 12, 67, 14], [26, 14, 8, 35]], 'rgba(255,253,240,.3)');
+  path(c, [[13, 13], [21, 11, 26, 11]], null, 'rgba(255,253,240,.69)', 3.2);
+  insignia(c, f, gold);
+
+  if (f.trim) {
+    // 小金扣固定在旗杆两端，金台与卷轴另垂一缕朱穗。
+    if (f.pattern === 'terrace' || f.pattern === 'scroll') {
+      path(c, [[87, 80], [94, 104], [83, 109], [76, 106], [81, 91]], '#cb2c28', ink, 3);
+      path(c, [[86, 88], [83, 103]], null, '#ff9a41', 3);
+      path(c, [[78, 84], [94, 84]], null, ink, 10);
+      path(c, [[78, 84], [94, 84]], null, gold, 5);
     }
-    return pts;
+    for (const y of [18, 64]) {
+      path(c, [[0, y-8], [14, y], [0, y+8]], gold, '#752913', 2);
+    }
   }
-  if (shape === 'long') {
-    return [P(bx, by), P(bx + bw, by), P(bx + bw, by + bh), P(bx + bw / 2, by + bh * 0.86), P(bx, by + bh)];
-  }
-  return [P(bx, by), P(bx + bw, by), P(bx + bw, by + bh), P(bx, by + bh)];
+  path(c, pole, null, ink, 13);
+  path(c, pole, null, gold, 7);
+  path(c, [[-1, 9], [-1, height(f)-14]], null, cream, 2);
+  path(c, finial, gold, ink, 4);
+  if (f.trim) path(c, [[0, -10], [5, -3], [0, 4], [-5, -3]], '#ed2941', '#a02e1a', 1.5);
+  path(c, [[-3, -5], [-1, -8]], null, cream, 2.8);
+  tex.refresh();
+  return key;
 }
 
-// 纹样画在旗面上，颜色淡，文字压在上面
-function drawPattern(g, pattern, bx, by, bw, bh, color, alpha) {
-  if (!pattern) return;
-  const lw = Math.max(1.2, bh * 0.07);
-  const cx = bx + bw / 2;
-  const cy = by + bh / 2;
-  g.lineStyle(lw, color, alpha);
-  switch (pattern) {
-    case 'cloud': {
-      for (const [px, py] of [[0.22, 0.28], [0.78, 0.74], [0.8, 0.24], [0.2, 0.76]]) {
-        g.beginPath();
-        g.arc(bx + bw * px, by + bh * py, bh * 0.1, 0, Math.PI * 1.5, false);
-        g.strokePath();
-      }
-      break;
-    }
-    case 'thunder': {
-      for (const py of [0.18, 0.82]) {
-        g.beginPath();
-        const n = 6;
-        for (let i = 0; i <= n; i++) {
-          const x = bx + bw * 0.08 + ((bw * 0.84) / n) * i;
-          const y = by + bh * py + (i % 2 ? -bh * 0.06 : bh * 0.06);
-          if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
-        }
-        g.strokePath();
-      }
-      break;
-    }
-    case 'bird': {
-      // 两只展翅的鸟（V 形）
-      for (const [px, py, s] of [[0.3, 0.3, 0.16], [0.62, 0.22, 0.12]]) {
-        const x = bx + bw * px;
-        const y = by + bh * py;
-        g.beginPath();
-        g.moveTo(x - bw * s, y - bh * s * 0.6);
-        g.lineTo(x, y + bh * s * 0.4);
-        g.lineTo(x + bw * s, y - bh * s * 0.6);
-        g.strokePath();
-      }
-      break;
-    }
-    case 'phoenix': {
-      g.strokeCircle(cx, by + bh * 0.28, bh * 0.1);
-      for (const dx of [-0.18, 0, 0.18]) {
-        g.beginPath();
-        g.moveTo(cx, by + bh * 0.38);
-        g.lineTo(cx + bw * dx, by + bh * 0.9);
-        g.strokePath();
-      }
-      break;
-    }
-    case 'terrace': {
-      g.fillStyle(color, alpha);
-      [[0.7, 0.86], [0.5, 0.74], [0.3, 0.62]].forEach(([w, y]) => g.fillRect(cx - (bw * w) / 2, by + bh * y, bw * w, bh * 0.07));
-      break;
-    }
-    case 'arrow': {
-      const x1 = bx + bw * 0.15;
-      const y1 = by + bh * 0.85;
-      const x2 = bx + bw * 0.6;
-      const y2 = by + bh * 0.15;
-      g.lineBetween(x1, y1, x2, y2);
-      g.lineBetween(x2, y2, x2 - bw * 0.14, y2 + bh * 0.04);
-      g.lineBetween(x2, y2, x2 - bw * 0.02, y2 + bh * 0.2);
-      break;
-    }
-    case 'scroll': {
-      for (const py of [0.2, 0.5, 0.8]) g.lineBetween(bx + bw * 0.12, by + bh * py, bx + bw * 0.88, by + bh * py);
-      break;
-    }
-    case 'shield': {
-      g.strokeRect(bx + bw * 0.62, by + bh * 0.14, bw * 0.24, bh * 0.4);
-      g.lineBetween(bx + bw * 0.74, by + bh * 0.14, bx + bw * 0.74, by + bh * 0.54);
-      g.lineBetween(bx + bw * 0.62, by + bh * 0.34, bx + bw * 0.86, by + bh * 0.34);
-      break;
-    }
-    case 'bow': {
-      g.beginPath();
-      g.arc(bx + bw * 0.28, cy, bh * 0.36, -1.1, 1.1, false);
-      g.strokePath();
-      g.lineBetween(bx + bw * 0.28 + Math.cos(-1.1) * bh * 0.36, cy + Math.sin(-1.1) * bh * 0.36,
-        bx + bw * 0.28 + Math.cos(1.1) * bh * 0.36, cy + Math.sin(1.1) * bh * 0.36);
-      g.lineBetween(bx + bw * 0.2, cy, bx + bw * 0.85, cy);
-      break;
-    }
-    default:
-      break;
-  }
-}
-
-// 画一面旗。(x, y) 是旗杆底端，size 是旗面宽度。返回旗面中心和尺寸，给文字定位。
-// detail=false 时只画轮廓（行军部队上的小旗）。
+// 行军旗直接绘入现有 Graphics，复用同一轮廓的端点，省去小尺寸下的曲线和细纹。
 export function drawFlag(g, x, y, size, color, flagId, detail = true) {
-  const f = flagDef(flagId);
-  let bw = size;
-  let bh = size * 0.68;
-  if (f.shape === 'long') { bw = size * 0.66; bh = size * 1.1; }
-  const poleH = Math.max(bh + size * 0.55, size * 1.25);
-  const top = y - poleH;
-  const pw = Math.max(1.5, size * 0.07);
-  g.lineStyle(pw, 0x3b2a1a, 1).lineBetween(x, y, x, top);
-  g.fillStyle(0xffd54a, 1).fillCircle(x, top, pw * 1.3);
-  const bx = x + pw / 2;
-  const by = top + pw;
-  const pts = bannerPoints(f.shape, bx, by, bw, bh);
-  g.fillStyle(color, 1).fillPoints(pts, true);
-  if (detail) drawPattern(g, f.pattern, bx, by, bw, bh, f.trim ? 0xffd54a : 0xffffff, f.trim ? 0.85 : 0.5);
-  g.lineStyle(Math.max(1.2, size * (f.trim ? 0.08 : 0.05)), f.trim ? 0xffd54a : 0xffffff, 1).strokePoints(pts, true, true);
-  const textW = f.shape === 'swallow' ? bw * 0.7 : bw;
-  return { cx: bx + textW / 2, cy: by + (f.shape === 'long' ? bh * 0.45 : bh / 2), bw: textW, bh };
+  const f = flagDef(flagId), d = designs[f.id], k = size / 100, h = height(f);
+  g.save().translateCanvas(x, y - k*h).scaleCanvas(k, k);
+  g.lineStyle(13, 0x241534).lineBetween(0, -4, 0, h);
+  g.fillStyle(color).fillPoints(d.polygon, true);
+  g.lineStyle(detail ? 16 : 14, 0x241534).strokePoints(d.polygon, true, true);
+  g.lineStyle(8, f.trim ? 0xffd13f : 0xfffce9).strokePoints(d.polygon, true, true);
+  g.fillStyle(0xffd13f).fillCircle(0, -4, 9);
+  g.restore();
+  return { cx: x + d.x*k, cy: y + (d.y-h)*k, bw: d.x*k*2, bh: d.y*k*2 };
 }
 
-// 带国名的旗（容器）。(x, y) 是旗杆底端。
 export function flagView(scene, x, y, size, color, flagId, name) {
-  const cont = scene.add.container(x, y);
-  const g = scene.add.graphics();
-  const box = drawFlag(g, 0, 0, size, color, flagId);
-  const fs = Math.round(Math.min(box.bh * 0.52, box.bw * 0.52));
-  const label = text(scene, box.cx, box.cy, name, {
-    fontSize: `${fs}px`, fontStyle: 'bold', color: '#ffffff', stroke: '#1a120b', strokeThickness: Math.max(2, fs / 7),
-  }).setOrigin(0.5);
-  cont.add([g, label]);
-  return cont;
-}
-
-// 完整的国家球：阴影 + 本国底色 + 皮肤 + 高光 + 国名；withFlag 时在右上插旗。返回容器。
-export function ballView(scene, x, y, r, color, name, skinId, flagId, withFlag = true) {
-  const cont = scene.add.container(x, y);
-  const parts = [
-    scene.add.ellipse(0, r * 0.82, r * 2.1, r * 0.7, 0x000000, 0.3),
-    scene.add.circle(0, 0, r, color).setStrokeStyle(Math.max(2, r / 14), 0xffffff, 0.95),
-  ];
-  const g = scene.add.graphics();
-  drawSkin(g, 0, 0, r, skinId);
-  parts.push(g);
-  parts.push(scene.add.ellipse(-r * 0.3, -r * 0.42, r * 0.9, r * 0.5, 0xffffff, 0.22));
-  parts.push(text(scene, 0, 0, name, {
-    fontSize: `${Math.round(r * 0.95)}px`, fontStyle: 'bold', stroke: '#1a120b', strokeThickness: Math.max(3, r / 9),
-  }).setOrigin(0.5));
-  if (withFlag) parts.push(flagView(scene, r * 0.62, -r * 0.35, r * 0.95, color, flagId, name));
-  cont.add(parts);
-  return cont;
+  const f = flagDef(flagId), d = designs[f.id], k = size / 100;
+  const art = scene.add.image(0, 0, flagTexture(scene, f, color))
+    .setOrigin(left/W, base/H).setDisplaySize(W*k, H*k);
+  const fs = Math.round(size * (name.length > 1 ? .28 : .44));
+  const label = text(scene, d.x*k, (d.y - height(f))*k, name, {
+    fontSize: fs+'px', fontStyle: 'bold', color: cream, stroke: ink,
+    strokeThickness: Math.max(2, fs*.17), resolution: 2,
+  }).setOrigin(.5);
+  return scene.add.container(x, y, [art, label]);
 }

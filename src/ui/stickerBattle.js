@@ -111,15 +111,18 @@ export function royalFlag(scene,color,name) {
   return scene.add.container(0,0,[flag,label]);
 }
 
-function jewel(c,x,y,w,h,colors) {
-  pill(c,x,y+7,w,h,'#743005','#492508',3);
-  pill(c,x,y+3,w,h,'#cf7707');
-  pill(c,x,y,w,h,grad(c,y,h,'#fffcad','#ffae0c','#ffff94','#ffac05'),'#61330b',2);
-  pill(c,x+3,y+2,w-6,h-6,null,milk,2);
-  pill(c,x+8,y+7,w-16,h-15,grad(c,y+8,h-15,...colors),'#773803',2);
-  pill(c,x+17,y+10,w-34,h*.34,grad(c,y+10,h*.34,'rgba(255,255,255,.53)','rgba(255,255,255,0)'));
-  path(c,[[x+22,y+h*.37],[x+27,y+15,x+42,y+14]],null,milk,4);
-  path(c,[[x+39,y+h-14],[x+w-39,y+h-14]],null,'rgba(255,248,137,.74)',2.5);
+// 战场上的文字用平整的底色承托，避开描边和高光。
+const paper = '#fff7e6', ochre = '#4b2d16', amber = '#ffc353', sea = '#153743', green = '#107965', red = '#bd4638';
+
+function box(c,x,y,w,h,r,color) {
+  c.beginPath();
+  c.moveTo(x+r,y);
+  c.arcTo(x+w,y,x+w,y+h,r);
+  c.arcTo(x+w,y+h,x,y+h,r);
+  c.arcTo(x,y+h,x,y,r);
+  c.arcTo(x,y,x+w,y,r);
+  c.closePath();
+  paint(c,color);
 }
 function curl(c,x,y,r,color) {
   c.beginPath();
@@ -130,7 +133,7 @@ function curl(c,x,y,r,color) {
   }
   paint(c,null,color,r*.17);
 }
-const jade=['#62ff97','#08bb70','#008654','#08c86e'];
+
 
 // A single cached shadow replaces the flat ellipse under each ball.
 export function cityBase(scene,owned) {
@@ -148,14 +151,10 @@ export function cityBase(scene,owned) {
 
 export function strengthPlate(scene,team) {
   return art(scene,'troops-'+team,68,40,c=>{
-    const own=team==='own';
-    const tones=own ? ['#ffb323','#f57813','#cd3c08'] :
-      team==='free' ? ['#84869a','#606682','#474f6b'] : ['#485575','#232c51','#141831'];
-    pill(c,2,5,64,34,'#4222425c');
-    pill(c,1.5,1.5,65,35,own?'#ffef85':'#fff7df',own?'#69290f':'#191931',3);
-    pill(c,4,4,60,30,grad(c,4,30,...tones));
-    path(c,[[12,8],[19,4,49,4,56,8]],null,'#ffffff65',2);
-    path(c,[[14,32],[22,35,46,35,54,32]],null,'#170f3350',2);
+    const fill=team==='own' ? amber : team==='free' ? '#586b76' : sea;
+    box(c,1,4,66,36,12,'rgba(54,33,22,.33)');
+    box(c,1,0,66,37,12,paper);
+    box(c,3,2,62,33,10,fill);
   });
 }
 
@@ -174,51 +173,43 @@ export function reaction(scene,help) {
 
 // Replace the controls during a drag. No floating labels under the thumb.
 export function orderDock(scene,controls) {
-  const base=art(scene,'orders',660,112,c=>{
-    jewel(c,2,2,656,98,['#34e4b4','#00a694','#007773','#00b598']);
-    for (const x of [16,421]) pill(c,x,14,223,74,'#055c5a','#83edbe',3);
-    for (const x of [56,604]) oval(c,x,51,40,40,'#ffedac','#8e4316',3);
-    for(const r of [26,14,4]) oval(c,604,51,r,r,r===4?'#d89329':null,'#d89329',4);
-  },1.5);
-  const crests={};
-  for(const [key,colors] of Object.entries({
-    attack:['#ffdc33','#ff8e00','#ef4700','#ffa413'],
-    reinforce:jade, wait:['#7bd6ff','#258db2','#125078','#3988ae'],
-    warning:['#ff9982','#fb4344','#b5203a','#de4750']
-  })) {
-    crests[key]=art(scene,'order-'+key,190,100,c=>{
-      jewel(c,2,1,186,87,colors);
-      if (key==='attack') {
-        for(const flip of [-1,1]) {
-          c.save(); c.translate(50,45); c.rotate(flip*.76);
-          path(c,[[-6,10],[-6,-20],[0,-32],[6,-20],[6,10]],milk,ink,4);
-          path(c,[[1,7],[1,-22],[4,-19],[4,7]],'#81ccff');
-          for(const [col,w] of [[ink,12],['#88431a',6]]) path(c,[[0,11],[0,26]],null,col,w);
-          for(const [col,w] of [[ink,11],[gold,5]]) path(c,[[-12,12],[12,12]],null,col,w);
-          oval(c,0,26,4,4,gold,ink,2);
+  const badges = {};
+  for (const [mode,fill] of Object.entries({ attack:amber, reinforce:green, wait:'#305461', warning:red })) {
+    badges[mode] = art(scene,'order-'+mode,174,74,c=>{
+      box(c,0,0,174,74,18,fill);
+      if (mode==='attack') {
+        // 两把交叉的短剑
+        for (const sign of [-1,1]) {
+          c.save();
+          c.translate(42,37);
+          c.rotate(sign*.78);
+          path(c,[[-4,6],[-4,-12],[0,-20],[4,-12],[4,6]],ochre);
+          path(c,[[-9,8],[9,8]],null,ochre,4);
+          path(c,[[0,9],[0,18]],null,ochre,5);
           c.restore();
         }
-      } else if (key==='reinforce') {
-        path(c,[[50,17],[73,25],[73,59,50,71],[27,59,27,25]],'#008462',ink,5);
-        for (const [col,w] of [[gold,4],[milk,2]]) path(c,[[50,19],[71,26],[71,58,50,68],[29,58,29,26],[50,19]],null,col,w);
-        path(c,[[50,32],[50,53]],null,milk,8); path(c,[[40,42],[60,42]],null,milk,8);
+      } else if (mode==='reinforce') {
+        path(c,[[42,16],[60,22],[60,47,42,58],[24,47,24,22],[42,16]],null,paper,4);
+        path(c,[[42,28],[42,43]],null,paper,4);
+        path(c,[[34,35],[50,35]],null,paper,4);
       }
-    },1.5);
+    });
   }
-  const add=(x,y,key,width,height)=>scene.add.image(x,y,key).setDisplaySize(width,height);
-  const caption=(x,y,size,color=milk)=>text(scene,x,y,'',{fontSize:size+'px',fontStyle:'bold',
-    color,resolution:2,stroke:'#11233a',strokeThickness:4}).setOrigin(.5);
-  const frame=add(0,4,base,660,112), badge=add(0,3,crests.wait,190,100);
-  const left=add(-274,0,'__WHITE',1,1),right=add(274,0,'__WHITE',1,1);
-  const source=caption(-169,-17,24), count=caption(-169,15,27,'#ffe676');
-  const target=caption(169,-17,24), defense=caption(169,15,27,'#ffe676');
-  const action=caption(0,-3,29), prompt=caption(162,0,25);
-  const dock=scene.toHud(scene.add.container(360,0,[frame,badge,left,right,source,count,target,defense,
+  const caption=(x,y,size,color=paper)=>text(scene,x,y,'',{
+    fontSize:size+'px',fontStyle:'bold',color,resolution:2,
+  }).setOrigin(.5);
+  const badge=scene.add.image(0,0,badges.wait).setDisplaySize(174,74);
+  const left=scene.add.image(-286,0,'__WHITE'), right=scene.add.image(286,0,'__WHITE');
+  const source=caption(-167,-17,24), count=caption(-167,16,28,amber);
+  const target=caption(167,-17,24), defense=caption(167,16,28,amber);
+  const action=caption(0,0,30), prompt=caption(216,0,27);
+  const dock=scene.toHud(scene.add.container(360,0,[badge,left,right,source,count,target,defense,
     action,prompt]).setDepth(106).setVisible(false));
   const portrait=(image,c)=>{
     const v=scene.cityViews[c.id];
     const capital=scene.world.isCapital(c);
-    image.setTexture(v.face.texture.key).setScale(capital ? .48 : .65).setY(capital ? 4 : 0);
+    if (image.texture!==v.face.texture) image.setTexture(v.face.texture.key);
+    image.setScale(capital ? .46 : .61).setY(7);
   };
   return {
     dock,
@@ -233,7 +224,7 @@ export function orderDock(scene,controls) {
       if(cd) cd.setVisible(!active);
       if(active) {
         scene.tweens.killTweensOf(dock);
-        scene.tweens.add({targets:dock,scale:{from:.92,to:1},duration:155,ease:'Back.Out'});
+        scene.tweens.add({targets:dock,alpha:{from:.65,to:1},duration:110,ease:'Sine.Out'});
       }
     },
     update(d,total,reachable,outside,travel=0) {
@@ -243,9 +234,12 @@ export function orderDock(scene,controls) {
       const blocked=b && (!reachable || !total);
       const risk=b && !friend && total<needed;
       const mode=outside || blocked || risk ? 'warning' : !b ? 'wait' : friend ? 'reinforce' : 'attack';
-      badge.setTexture(crests[mode]);
+      if (badge.texture.key!==badges[mode]) {
+        badge.setTexture(badges[mode]);
+        action.setColor(mode==='attack' ? ochre : paper);
+      }
       portrait(left,a);
-        const origins=d.sources.filter(id=>id!==b?.id && scene.sendCount(w.cities[id])>0 && (!b || d.paths.get(b.id)?.has(id))).length;
+      const origins=d.sources.filter(id=>id!==b?.id && scene.sendCount(w.cities[id])>0 && (!b || d.paths.get(b.id)?.has(id))).length;
       source.setText(origins<=1 ? a.name : origins+' 城合兵');
       count.setText('出兵 '+total);
       action.setX(mode==='attack'||mode==='reinforce' ? 25 : 0).setText(
@@ -258,7 +252,8 @@ export function orderDock(scene,controls) {
         portrait(right,b);
         target.setText(b.name);
         defense.setText(friend ? '可增援 '+w.reinforcementRoom(b) : needed ? '约需 '+needed : '已足够');
-        const color=risk?'#ffa591':'#ffe676';
+        defense.setScale(Math.min(1,136/defense.width));
+        const color=risk?'#ffb299':amber;
         if (defense.style.color!==color) defense.setColor(color);
       } else prompt.setText(outside || d.moved ? '松手取消' : '拖向目标');
     }
@@ -288,31 +283,22 @@ export function mapClouds(scene,w,h) {
 }
 
 export function stickerFrame(scene,height) {
-  // Quiet jade rails leave the battlefield and the orange action in focus.
-  const top=art(scene,'top',720,113,c=>{
-    c.fillStyle=grad(c,0,100,'#10575a','#0b4149','#072e3d');
-    c.fillRect(0,0,720,98);
-    c.fillStyle='#ffc975';c.fillRect(0,94,720,4);
-    c.fillStyle='#14304640';c.fillRect(0,98,720,6);
-    for (const x of [237,483]) {
-      path(c,[[x,20],[x,52]],null,'#76bab182',2);
-      path(c,[[x,28],[x+6,36],[x,44],[x-6,36]],'#efc979');
+  const top=art(scene,'top'+(scene.duel?'-duel':''),720,113,c=>{
+    c.fillStyle=sea;
+    c.fillRect(0,0,720,96);
+    c.fillStyle='rgba(24,39,41,.15)';
+    c.fillRect(0,96,720,4);
+    for (const x of [248,486]) path(c,[[x,21],[x,51]],null,'#40616a',2);
+    if (!scene.duel) {
+      oval(c,301,36,14,14,null,'#a9cec5',3);
+      path(c,[[301,28],[301,36],[307,39]],null,'#a9cec5',3);
     }
-    pill(c,506,12,184,52,'#082e39','#3c797a',2);
-    pill(c,115,69,548,16,'#092b36','#669b92',2);
   });
   const base=art(scene,'base',720,190,c=>{
-    c.fillStyle=grad(c,68,122,'#15505a','#0b3c48','#072e3d');
-    c.fillRect(0,68,720,122);
-    c.fillStyle='#ffda89';c.fillRect(0,68,720,4);
-    for (const side of [0,720]){
-      c.save();c.translate(side,0);if(side)c.scale(-1,1);
-      for(const [x,y,r] of [[0,122,68],[45,160,44],[105,199,43]]){
-        oval(c,x,y,r,r,grad(c,y-r,r*2,'#30968c','#0c4d55'),'#7ad5bb',2);
-        curl(c,x,y-6,r*.65,'#8de4c788');
-      }
-      c.restore();
-    }
+    c.fillStyle=sea;
+    c.fillRect(0,72,720,118);
+    c.fillStyle='rgba(24,39,41,.15)';
+    c.fillRect(0,68,720,4);
   });
   const add=(x,y,k,w,h)=>scene.toHud(scene.add.image(x,y,k).setDisplaySize(w,h).setDepth(100));
   const upper = add(360,56.5,top,720,113);
@@ -324,50 +310,59 @@ export function stickerFrame(scene,height) {
     upper.safeSky=add(360,0,sky,720,320).setDepth(99).setOrigin(.5,1);
   }
   const lower = add(360,height-95,base,720,190);
-  const king = add(65,60,mascot(scene,scene.colorOf(scene.world.player),true,'happy'),122,122);
-  const coin = scene.toHud(scene.add.image(528,39,'royal-items',4).setDisplaySize(62,62).setDepth(101));
+  const king = add(59,54,mascot(scene,scene.colorOf(scene.world.player),true,'happy',scene.skin),111,111);
+  const coin = scene.toHud(scene.add.image(549,36,'royal-items',4).setDisplaySize(51,51).setDepth(101));
   return {upper,lower,king,coin};
 }
+
 export function stickerAction(btn,action) {
-  const {g,label,sub,w,h,container}=btn;
-  const fire=action==='fire', ratio=action==='ratio';
-  const bake=on=>art(g.scene,action+on,w,h+12,c=>{
-    if(fire) jewel(c,2,1,w-4,h-1,on?['#ffda39','#ff8215','#f93706','#ffaa00']:['#ffae23','#ff6627','#df3007','#ff8a00']);
-    else {
-      const primary=action==='objective'||ratio;
-      pill(c,2,7,w-4,h-1,'#041e2e');
-      const fill=ratio && on ? grad(c,2,h,'#ff9963','#e04d2d','#b42a21') :
-        primary ? grad(c,2,h,'#3ed6b0','#079b88','#057568') :
-        grad(c,2,h,'#267381','#15535f','#164452');
-      pill(c,2,2,w-4,h-3,fill,primary?'#ffdf8e':'#63aca9',3);
-      pill(c,8,8,w-16,h-18,null,'#e5fff029',2);
-    }
-    if(ratio) {
-      for(const y of [31,46]) {
-        path(c,[[22,y+7],[36,y-4],[50,y+7],[50,y+16],[36,y+6],[22,y+16]],on?'#ffe970':'#eaffeb',ink,2.5);
-      }
-    }
-    if(action==='pause'){
-      for(const x of [w/2-23,w/2+6]){
-        c.save();c.translate(x,h/2+22);c.rotate(-Math.PI/2);pill(c,0,0,44,17,'#fff7b7',ink,4);c.restore();
-      }
-    }
-  });
-  g.setVisible(false);
-  const sprite=g.scene.add.image(0,4,bake(false)).setDisplaySize(w,h+12);
-  container.addAt(sprite,0);
-  if(fire) {
-    const flame=g.scene.add.image(-w/2+52,-5,'royal-items',5).setDisplaySize(84,92).setAngle(-16);
-    container.add(flame);
+  const {g,label,sub,container,w,h}=btn;
+  const scene=g.scene;
+  label.setFontSize(31);
+  sub.setFontSize(23);
+  if (action==='pause' || action==='speed') {
+    const edge=scene.add.graphics().lineStyle(2,0xa5d2cf,.45);
+    edge.strokeRoundedRect(-w/2+1,-h/2+1,w-2,h-2,20);
+    container.add(edge);
   }
-  btn.draw=fill=>sprite.setTexture(bake(ratio ? fill===true : fire && fill===0x8b3a1a));
-  sub.setVisible(false);
-  label.setPosition(fire?35:0,0).setFontSize(fire?31:action==='objective'?36:40).setColor('#fffbe1').setStroke(fire?'#76240e':'#102d29',6);
-  if (ratio) {
-    sub.setVisible(true).setText('出兵').setFontSize(22).setPosition(15,-20).setColor('#fff5bd');
-    label.setFontSize(34).setPosition(15,12);
+  if (action==='fire') {
+    container.add(scene.add.image(-72,0,'royal-items',5).setDisplaySize(60,60));
+    label.setX(29).setFontSize(29);
+    sub.setPosition(29,18).setFontSize(20).setText('点此或空白取消').setVisible(false);
+    btn.draw('orange');
+  } else if (action==='objective') {
+    const flag=art(scene,'goal',48,48,c=>{
+      path(c,[[8,43],[8,5]],null,ochre,4);
+      path(c,[[8,6],[40,6],[32,17],[40,28],[8,28]],ochre);
+    });
+    container.add(scene.add.image(-72,0,flag).setDisplaySize(46,46));
+    label.setX(24);
+    btn.draw('orange');
+  } else if (action==='ratio') {
+    const icon=scene.add.graphics();
+    container.add(icon);
+    btn.draw('jade');
+    sub.setText('出兵').setPosition(19,-17);
+    label.setPosition(19,15);
+    btn.setAssault=on=>{
+      icon.clear().lineStyle(5,on?0xffc353:0xfff7e6);
+      for (const y of (on ? [-15,0,15] : [-8,8])) {
+        icon.strokePoints([{x:-62,y:y+5},{x:-49,y:y-5},{x:-36,y:y+5}]);
+      }
+      label.setColor(on ? amber : paper);
+    };
+    btn.setAssault(false);
+  } else if (action==='pause') {
+    const icon=scene.add.graphics().fillStyle(0xfff7e6);
+    for (const x of [-15,5]) icon.fillRoundedRect(x,-17,10,34,3);
+    container.add(icon);
+    btn.draw('ink');
+    label.setVisible(false);
+  } else if (action==='speed') {
+    btn.draw('ink');
+    label.setPosition(0,-14).setFontSize(30);
+    sub.setPosition(0,17);
   }
-  if(action==='pause')label.setVisible(false);
 }
 
 export function guideHand(scene) {
@@ -385,32 +380,22 @@ export function guideHand(scene) {
 // 单行战报，仅在达成目标时创建，始终给地图留出触摸区域。
 export function victoryRibbon(scene,headline,detail,earned) {
   const key=art(scene,'dispatch-'+earned,504,94,c=>{
-    for (const sign of [-1,1]) {
-      c.save(); c.translate(252,0); c.scale(sign,1);
-      path(c,[[184,29],[248,24],[231,55],[246,83],[184,76]],earned?'#de4320':'#047361',ink,4);
-      path(c,[[195,64],[226,74],[202,51]],'#582833');
-      c.restore();
-    }
-    pill(c,27,11,450,72,'#20203885');
-    pill(c,27,5,450,72,grad(c,4,72,'#fffccc','#ffb330','#ec881e'),ink,4);
-    pill(c,32,10,440,62,grad(c,10,62,'#11756e','#054448'));
-    path(c,[[62,15],[441,15]],null,'#ffffff55',2);
-    pill(c,295,16,167,50,earned?grad(c,16,50,'#fff29e','#ffb434'):'#073437',earned?'#ffed9a':'#368d87',2);
-    oval(c,60,41,37,37,'#ffcf59',ink,3);
-    oval(c,60,41,32,32,'#fff7d6','#a66418',2);
+    box(c,2,8,500,82,20,'rgba(15,32,42,.2)');
+    box(c,2,2,500,82,20,sea);
+    box(c,330,14,156,58,14,earned?amber:'#28515a');
   });
-  const title=text(scene,-58,0,headline,{fontStyle:'bold',fontSize:'29px',color:'#fffbe0',
-    stroke:'#103441',strokeThickness:4,resolution:2}).setOrigin(.5);
-  if (title.width>187) title.setScale(187/title.width);
-  const value=text(scene,126,0,detail,{fontStyle:'bold',fontSize:'28px',
-    color:earned?'#74300c':'#ffe88f',resolution:2}).setOrigin(.5);
-  const emblem=scene.add.image(-192,4,mascot(scene,scene.colorOf(scene.world.player),true,'happy')).setScale(.40);
+  const title=text(scene,-46,0,headline,{fontStyle:'bold',fontSize:'28px',color:paper,resolution:2}).setOrigin(.5);
+  if (title.width>230) title.setScale(230/title.width);
+  const value=text(scene,156,0,detail,{fontStyle:'bold',fontSize:'26px',
+    color:earned?ochre:paper,resolution:2}).setOrigin(.5);
+  if (value.width>140) value.setScale(140/value.width);
+  const emblem=scene.add.image(-205,6,mascot(scene,scene.colorOf(scene.world.player),true,'happy',scene.skin)).setScale(.38);
   const y=scene.hudTop+62;
-  const banner=scene.toHud(scene.add.container(360,y-22,[
-    scene.add.image(0,6,key).setDisplaySize(504,94),emblem,title,value
+  const banner=scene.toHud(scene.add.container(360,y,[
+    scene.add.image(0,4,key).setDisplaySize(504,94),emblem,title,value
   ]).setDepth(127).setScale(.82));
-  scene.tweens.add({targets:banner,y,scale:1,duration:220,ease:'Back.Out'});
-  scene.tweens.add({targets:banner,y:y-12,alpha:0,delay:earned?2180:1430,duration:200,onComplete:()=>banner.destroy()});
+  scene.tweens.add({targets:banner,scale:1,duration:220,ease:'Back.Out'});
+  scene.tweens.add({targets:banner,alpha:0,delay:earned?2180:1430,duration:200,onComplete:()=>banner.destroy()});
   banner.once('destroy',()=>{
     scene.tweens.killTweensOf(banner);
     if (scene.victoryNotice===banner) scene.victoryNotice=null;

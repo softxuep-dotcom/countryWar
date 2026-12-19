@@ -123,7 +123,7 @@ const STAGE2 = {
   ],
   hints: [
     { kind: 'tap', city: 'handan', text: '点一下自己的城：花金升级产兵和上限' },
-    { kind: 'toast', text: '魏、韩也会互相交战，抓住空档灭掉两国都城！' },
+    { kind: 'toast', text: '魏、韩交战时，趁虚攻打敌都' },
   ],
 };
 
@@ -328,7 +328,7 @@ export function buildUnifyLevel(playerId, legacy = false, originalAtlas = false)
     cities: map.cities.map((c) => (c.owner === playerId && c.type === 'capital'
       ? { ...c, troops: c.troops + PLAYER_CAPITAL_BONUS } : { ...c })),
     roads: map.roads,
-    hints: [{ kind: 'toast', text: '攻下敌国都城即可灭国。统一诸国，一统天下！' }],
+    hints: [{ kind: 'toast', text: '攻下敌都即可灭国，点左上头像回防' }],
   };
 }
 

@@ -2,18 +2,19 @@ import { W, H, ADS } from '../config.js';
 import { text, button, fitCamera, coinBadge, toast, showModal } from './widgets.js';
 import { stickerFace, royalFlag } from './stickerBattle.js';
 import { mascot as paintedBall } from './mascots.js';
-import { drawSkin, flagView } from './cosmetics.js';
+import { titleRule } from './jade.js';
+import { flagView } from './cosmetics.js';
 import { loadProfile } from '../save.js';
 import { cue } from '../audio.js';
 import { rewardedAvailable, showRewarded } from './ads.js';
 
 const colors = { qin:0x627fdd, chu:0xff5e5b, yan:0x36caff, zhao:0xff9428, qi:0x49e890, wei:0xbc80f9, han:0xffda2c };
 export const tint = k => colors[k.id] ?? k.color;
-const ink = '#123651';
+const ink = '#0e303d';
 
 export function label(scene,x,y,value,size,fill='#fffef4',outline=ink) {
   return text(scene,x,y,value,{fontSize:size+'px',fontStyle:'bold',color:fill,resolution:2,
-    stroke:outline || undefined,strokeThickness:outline ? Math.max(4,Math.ceil(size*.17)) : 0
+    shadow:outline ? {offsetY:2,color:outline,blur:5,fill:true} : undefined
   }).setOrigin(.5);
 }
 
@@ -40,14 +41,12 @@ export function tap(scene, target, x,y,w,h, action) {
 export function mascot(scene,x,y,r,k,{skin='plain',flag=null,king=true,mood='happy'}={}) {
   const cont=scene.add.container(x,y);
   const color=tint(k), scale=r/(king?34:24);
-  const rim=scene.add.graphics();
-  drawSkin(rim,0,0,r,skin);
   cont.add(scene.add.ellipse(1,r*.9,r*1.97,r*.39,0x14233f,.21));
   const painted=scene.textures.exists('royal-items');
-  const face=painted ? paintedBall(scene,color,king,mood) : stickerFace(scene,king,mood);
+  const face=painted ? paintedBall(scene,color,king,mood,skin) : stickerFace(scene,king,mood);
   if(!painted) cont.add(scene.add.circle(0,0,r,color).setStrokeStyle(r*.27,0xfffff7));
   const extent=(painted ? scene.textures.getFrame(face).width/2 : 112)*scale;
-  cont.add([scene.add.image(0,0,face).setDisplaySize(extent,extent),rim]);
+  cont.add(scene.add.image(0,0,face).setDisplaySize(extent,extent));
   if(flag) cont.add(flag==='plain' ? royalFlag(scene,color,k.name).setScale(scale*.83)
     : flagView(scene,r*.96,r*.46,r*1.14,color,flag,k.name));
   return cont;
@@ -69,22 +68,28 @@ export function backdrop(scene, dim=false) {
     g.fillStyle(0x72dbff).fillRect(0,0,W,H);
     for(let i=0;i<7;i++) g.fillStyle(i%2?0x65d498:0x55bf93).fillCircle(i*146-70,H+100,670-i%3*75);
   }
-  if(dim) scene.add.rectangle(W/2,H/2,W*6,H*3,0x083955,.27);
+  if(dim) scene.add.rectangle(W/2,H/2,W*6,H*3,0x0a3344,.53);
 }
 
 export function header(scene,title,back) {
   backdrop(scene,true);
-  button(scene,90,102,130,76,{label:'‹ 返回',variant:'teal',fontSize:28,onClick:back});
-  label(scene,title.length>3 ? 327 : 350,100,title,49,'#fffce5');
+  const backButton=button(scene,94,102,130,72,{label:'返回',variant:'ink',fontSize:27,onClick:back});
+  backButton.label.x=13;
+  const arrow=scene.add.graphics();
+  arrow.lineStyle(4,0xfff8e9).beginPath().moveTo(-33,-13).lineTo(-46,0).lineTo(-33,13).strokePath();
+  backButton.container.add(arrow);
+  const heading=label(scene,W/2,101,title.replace(/\s/g,''),45,'#fff8e5');
+  titleRule(scene.add.graphics(),W/2,101,heading.width/2+20,109,0xffd07b);
   return coinBadge(scene,690,102,loadProfile().coins);
 }
 
 export function sparkles(scene,positions) {
+  const animate=!globalThis.window?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   for(const [x,y,r] of positions) {
     const s=scene.add.graphics().setPosition(x,y);
     const points=Array.from({length:8},(_,i)=>({x:Math.cos(i*Math.PI/4)*r*(i%2 ? .33 : .84),y:Math.sin(i*Math.PI/4)*r*(i%2 ? .33 : 1.25)}));
     s.fillStyle(0xfff988).fillPoints(points,true).lineStyle(2.5,0xffffff).strokePoints(points,true,true);
-    scene.tweens.add({targets:s,scale:.46,alpha:.33,duration:740+x%391,yoyo:true,repeat:-1,ease:'Sine.inOut'});
+    if(animate) scene.tweens.add({targets:s,scale:.46,alpha:.33,duration:740+x%391,yoyo:true,repeat:-1,ease:'Sine.inOut'});
   }
 }
 
@@ -97,7 +102,7 @@ export function crest(scene,x,y) {
     c.scale(2,2);c.translate(0,9);
     c.lineCap='round';c.lineJoin='round';
     const gold=c.createLinearGradient(0,-94,0,95);
-    for(const [i,col] of [[0,'#fffde1'],[.36,'#fff88f'],[.4,'#ffe958'],[.8,'#ffbc15'],[1,'#ff8b00']])gold.addColorStop(i,col);
+    for(const [i,col] of [[0,'#fffada'],[.52,'#ffe388'],[1,'#ffb539']])gold.addColorStop(i,col);
     function glyph(l) {
       c.save();c.translate(l?159:389,124);c.rotate(l?-.102:.092);
       const paths=l ? [
@@ -122,7 +127,7 @@ export function crest(scene,x,y) {
       c.restore();
     }
     let extra;
-    for(const [dy,expand,col] of [[6,53,'#fffdf0'],[12,42,'#112044'],[1,40,'#112044'],[8,22,'#87341a'],[0,15,'#a43b07'],[-1,5,'#fffacd'],[1,0,gold]]) {
+    for(const [dy,expand,col] of [[5,42,'#fff8dd'],[9,28,'#133442'],[1,28,'#133442'],[5,9,'#9c431d'],[0,0,gold]]) {
       extra=expand;c.save();c.translate(0,dy);c.strokeStyle=col;glyph(true);glyph(false);c.restore();
     }
     tex.refresh();
@@ -150,8 +155,8 @@ export function deploy(scene,{y,ad,adX=W/2,adWidth=482,warning,onStart,objects=[
   } else if(!ad) {
     add(label(scene,W/2,y-148,'从我方城池拖向敌城，松手派兵',27,'#225967',null));
   }
-  if(warning) add(label(scene,W/2,y-90,warning,23,'#fff1bf','#7c3425'));
-  add(button(scene,W/2,y,512,106,{label:'出 征',fontSize:46,variant:'orange',onClick:()=>{
+  if(warning) add(label(scene,W/2,y-90,warning,23,depth?'#ad392c':'#fff3cc',depth?null:ink));
+  add(button(scene,W/2,y,512,106,{label:'出征',fontSize:46,variant:'orange',onClick:()=>{
     if (busy) return;
     busy=true;
     if (!warning) return onStart(bonus);

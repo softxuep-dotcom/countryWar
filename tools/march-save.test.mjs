@@ -79,3 +79,18 @@ test('旧版战役地图可载入不含行军与着火字段的存档，并按�
     assert.equal(resumed.armies.length, 1);
   }
 });
+
+test('拒绝缺失国家或存活国已丢都城的存档，读档失败不污染当前战局', () => {
+  const w = new World(buildStageLevel('stage3'));
+  const fresh = save(w);
+  w.capture(w.capitalOf('wei'), w.player, 10);
+  const copy = new World(w.level);
+  const broken = save(w);
+  delete broken.factions.wei;
+  assert.equal(copy.restore(broken), false);
+  broken.factions.wei = [true, 10];
+  assert.equal(copy.restore(broken), false);
+  assert.deepEqual(save(copy), fresh);
+  assert.ok(copy.restore(save(w)));
+  assert.equal(copy.faction('wei').alive, false);
+});

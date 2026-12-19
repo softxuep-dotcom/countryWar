@@ -1,23 +1,24 @@
-// 金边玉扣将关卡路线和列国阵容联系起来。与国球分开绘制，换装时不用重绘底座。
-export function medallion(g,x,y,r,color,selected=false) {
-  g.fillStyle(0x112844,.33).fillCircle(x,y+9,r+3);
-  if(selected) {
-    g.lineStyle(7,0xfff7b1).strokeCircle(x,y,r+6);
-    g.lineStyle(4,0xffaa0c).strokeCircle(x,y,r+3);
-  }
-  g.fillStyle(0x432939).fillCircle(x,y+3,r+1);
-  g.fillStyle(selected?0xff9d13:0xb97937).fillCircle(x,y+1,r-2);
-  g.fillStyle(0xfff1ac).fillCircle(x,y-2,r-3);
-  g.fillStyle(0x59393c).fillCircle(x,y,r-8);
-  g.fillStyle(0xfff9df).fillCircle(x,y,r-11);
-  g.fillStyle(color,selected ? .43 : .22).fillCircle(x,y,r-11);
-  g.lineStyle(3,0xffffff,.8).beginPath().arc(x,y,r-5,3.55,4.58).strokePath();
+// 统一用印章标明通关和装备，和代表当前选择的底色分开。
+export function checkMark(g,x,y,r=18) {
+  g.fillStyle(0x107965).fillCircle(x,y,r);
+  g.lineStyle(2,0xfff7e6).strokeCircle(x,y,r);
+  g.lineStyle(Math.max(3,r*.23),0xfff7e6).strokePoints([
+    {x:x-r*.5,y:y-r*.01}, {x:x-r*.13,y:y+r*.36}, {x:x+r*.5,y:y-r*.36},
+  ]);
 }
 
-export function checkMark(g,x,y,r=18) {
-  g.fillStyle(0x123a45).fillCircle(x,y+2,r+2);
-  g.fillStyle(0x059767).fillCircle(x,y,r);
-  g.lineStyle(2,0xfff9bc).strokeCircle(x,y,r);
-  g.lineStyle(4,0xffffff).lineBetween(x-r*.53,y,x-r*.13,y+r*.38)
-    .lineBetween(x-r*.15,y+r*.38,x+r*.54,y-r*.41);
+export function lock(g,x,y) {
+  g.lineStyle(6,0x688080).beginPath().arc(x,y-7,13,Math.PI,Math.PI*2).strokePath();
+  g.fillStyle(0x688080).fillRoundedRect(x-20,y-9,40,32,7);
+  g.fillStyle(0xe2ebe6).fillCircle(x,y+4,4).fillRect(x-2,y+5,4,9);
+}
+
+// 远山和日轮只做淡底，给国球头饰与旗面留出清晰的轮廓。
+export function mountains(g,x,y,r,tint) {
+  g.fillStyle(tint,.2).fillCircle(x,y-r*.12,r*.88);
+  const ridge = (alpha,points) => g.fillStyle(0x407e79,alpha).fillPoints(
+    points.map(([dx,dy])=>({x:x+dx*r,y:y+dy*r})),true
+  );
+  ridge(.12,[[-1.23,.52],[-.87,-.26],[-.73,-.12],[-.43,-.49],[.1,.18],[.53,-.34],[.77,-.05],[.89,-.16],[1.22,.52]]);
+  ridge(.16,[[-1.15,.62],[-.85,.05],[-.53,.31],[.23,-.04],[.68,.35],[.96,.16],[1.17,.62]]);
 }

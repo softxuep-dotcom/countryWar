@@ -5,17 +5,17 @@
 // - unify：一统过几个不同的国
 // - kingdom：用该国一统天下（七国专属旗）
 
-// 皮肤 = 城池球的边框和纹饰。球的底色始终是本国颜色，兵力数字必须清楚。
+// frame 对应 regalia 图集。保留原存档 ID，脸部按所属国家着色。
 export const SKINS = [
-  { id: 'plain', name: '素球', price: 0 },
-  { id: 'bronze', name: '青铜', price: 200 },
-  { id: 'jade', name: '玉璧', price: 200 },
-  { id: 'lacquer', name: '漆器', price: 300 },
-  { id: 'pottery', name: '陶俑', ads: 3 },
-  { id: 'mirror', name: '铜镜', price: 400 },
-  { id: 'goldcake', name: '金饼', price: 500 },
-  { id: 'silk', name: '帛画', price: 600 },
-  { id: 'tally', name: '虎符', unify: 3 },
+  { id: 'plain', name: '诸侯', price: 0 },
+  { id: 'bronze', name: '青铜战将', price: 200, frame: 0 },
+  { id: 'jade', name: '碧玉莲华', price: 200, frame: 1 },
+  { id: 'lacquer', name: '赤翎先锋', price: 300, frame: 2 },
+  { id: 'pottery', name: '大秦锐士', ads: 3, frame: 3 },
+  { id: 'mirror', name: '月宫玉兔', price: 400, frame: 4 },
+  { id: 'goldcake', name: '招财进宝', price: 500, frame: 5 },
+  { id: 'silk', name: '凤舞九天', price: 600, frame: 6 },
+  { id: 'tally', name: '虎符神将', unify: 3, frame: 7 },
 ];
 
 // 国旗 = 旗形 + 纹样。旗色就是本国颜色，旗上写本国国名。
@@ -27,7 +27,7 @@ export const FLAGS = [
   { id: 'swallow', name: '燕尾旗', price: 200, shape: 'swallow' },
   { id: 'fang', name: '牙旗', ads: 3, shape: 'fang' },
   { id: 'long', name: '长幡', price: 300, shape: 'long', pattern: 'cloud' },
-  // 七国专属：金边 + 专属纹样。图案是程序画的占位，美术定稿后替换。
+  // 七国专属旗按一统记录解锁。
   { id: 'k_qin', name: '秦·玄鸟旗', kingdom: 'qin', shape: 'swallow', pattern: 'bird', trim: true },
   { id: 'k_chu', name: '楚·凤旗', kingdom: 'chu', shape: 'long', pattern: 'phoenix', trim: true },
   { id: 'k_yan', name: '燕·金台旗', kingdom: 'yan', shape: 'square', pattern: 'terrace', trim: true },

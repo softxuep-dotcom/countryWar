@@ -6,125 +6,161 @@ import { loadCleared,loadBestTimes,loadCampaign,loadProfile,unifiedCount,isStage
 import { button,toast,attachUnlockCorner,creamPanel } from '../ui/widgets.js';
 import { label,mascot,header,tap,deploy,tint } from '../ui/lobbyArt.js';
 import { rewardedAvailable } from '../ui/ads.js';
-import { medallion,checkMark } from '../ui/campaignArt.js';
+import { mountains,checkMark,lock } from '../ui/campaignArt.js';
+import { clock } from '../challenge.js';
 
-const fmtTime=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 const lessons=['拖线合兵，攻下灵寿','升级城池，击退魏韩','火攻破城，五国混战','七雄任选，逐鹿天下'];
+const ink='#153743', jade='#107965', muted='#526868';
 
 export class StageScene extends Phaser.Scene {
   constructor(){super('Stage');}
   init(data){
     this.reopen=data?.pick;
     this.unlockedToast=!!data?.unlockedToast;
+    // Phaser 在下次无参进入时会复用上次的 data，详情页只应在换装返回时自动展开一次。
+    this.sys.settings.data={};
   }
+
   create(){
-    header(this,'征 程',()=>this.scene.start('Menu'));
+    header(this,'征程',()=>this.scene.start('Menu'));
     this.sheet=null;
     const cleared=loadCleared(), best=loadBestTimes(), next=nextPlayableStage(cleared);
     const n=STAGES.filter(s=>isStageCleared(s.id,cleared)).length;
-    label(this,360,178,'已通关  '+n+' / '+STAGES.length,27);
+    label(this,47,198,'通关进度',27).setOrigin(0,.5);
+    label(this,671,198,n+' / '+STAGES.length,29).setOrigin(1,.5);
     const route=this.add.graphics();
-    const points=STAGES.map((s,i)=>({x:i%2===0?129:179,y:328+i*229}));
-    for (let i=1;i<points.length;i++) {
-      const a=points[i-1],b=points[i];
-      route.lineStyle(20,0x173449,.7).lineBetween(a.x,a.y,b.x,b.y);
-      route.lineStyle(11,isStageUnlocked(STAGES[i].id,cleared)?0xffc23d:0x67969b).lineBetween(a.x,a.y,b.x,b.y);
-      for(let j=4;j<=6;j++)route.fillStyle(0xfff9ce).fillCircle(a.x+(b.x-a.x)*j/10,a.y+(b.y-a.y)*j/10,4);
-    }
     for(const [i,s] of STAGES.entries()){
       const unlocked=isStageUnlocked(s.id,cleared), done=isStageCleared(s.id,cleared);
-      this.makeCard(s,points[i],{unlocked,done,current:s.id===next&&!done,best:best[s.id]});
+      const step=382/STAGES.length;
+      route.fillStyle(done?0xffc353:0xfff7e6,done?1:.32).fillRoundedRect(190+step*i,191,step-8,14,5);
+      const y=349+i*220;
+      if(i) route.lineStyle(5,unlocked?0xffc353:0xd6e1dc,.75).lineBetween(132,y-132,132,y-88);
+      this.makeCard(s,y,{unlocked,done,current:s.id===next&&!done,best:best[s.id]});
     }
-    const hint=n<3?'前三关首通各得 '+COINS.stageFirst+' 刀币':'七国专属旗  '+unifiedCount()+' / 7';
-    const badge=this.add.graphics();
-    badge.fillStyle(0x11434a,.94).fillRoundedRect(152,1162,416,64,32);
-    badge.lineStyle(3,0xffdf85).strokeRoundedRect(152,1162,416,64,32);
-    this.add.image(201,1194,'royal-items',4).setDisplaySize(46,46);
-    label(this,385,1194,hint,25,'#fff4b4',null);
+    const hint=n<3?'前三关首次通关各得 '+COINS.stageFirst+' 刀币':'七国专属旗已收集  '+unifiedCount()+' / 7';
+    const reward=label(this,384,1180,hint,27);
+    if (n<3) this.add.image(350-reward.width/2,1180,'royal-items',4).setDisplaySize(47,47);
+    else reward.setX(360);
     attachUnlockCorner(this,()=>this.scene.restart({unlockedToast:true}));
     if(this.unlockedToast) toast(this,'已解锁全部关卡');
     if(['stage1','stage2','stage3'].includes(this.reopen)) this.openSheet(stageById(this.reopen));
   }
-  makeCard(s,{x,y},{unlocked,done,current,best}){
+
+  makeCard(s,y,{unlocked,done,current,best}){
     const group=this.add.container(360,y);
-    const bg=this.add.graphics(), left=x-360, start=left+101;
-    const right=310;
+    const bg=this.add.graphics();
+    if (unlocked) {
+      creamPanel(bg,-324,-94,648,188,23);
+      if (current) bg.lineStyle(4,0xffc353).strokeRoundedRect(-323,-93,646,186,22);
+    } else {
+      bg.fillStyle(0x0b3038,.24).fillRoundedRect(-324,-89,648,188,23);
+      bg.fillStyle(0xe2ebe6).fillRoundedRect(-324,-94,648,188,23);
+    }
     const king=kingdom(['zhao','wei','yan','qin'][s.num-1]);
-    const panel=(dy,color,alpha=1)=>bg.fillStyle(color,alpha).fillRoundedRect(left,-83+dy,right-left,166,28);
-    panel(9,0x0c2737,.32);
-    panel(4,current?0xb76316:0x113345);
-    panel(0,current?0xfff6db:done?0x0e5555:0x153d51,.97);
-    bg.lineStyle(4,current?0xffb51c:done?0xffeaa0:0x83b8ba).strokeRoundedRect(left,-83,right-left,166,28);
-    medallion(bg,left,0,84,tint(king),current);
-    const portrait=mascot(this,left,s.num===4?9:0,s.num===4?51:56,king,{king:s.num===4,mood:unlocked?'happy':'wild'});
-    if(!unlocked)portrait.setAlpha(.81);
+    mountains(bg,-228,3,67,tint(king));
+    group.add(bg);
+    const art=this.add.container(-228,0);
+    if (s.num===2) {
+      art.add([mascot(this,32,-5,36,kingdom('han'),{king:false}),mascot(this,-21,16,42,king)]);
+    } else {
+      if (s.num===3) art.add(this.add.image(36,-25,'royal-items',5).setDisplaySize(87,101));
+      art.add(mascot(this,s.num===3?-21:0,13,50,king,{king:s.num!==3,mood:s.num===4?'stern':'happy'}));
+    }
+    if (!unlocked) art.setAlpha(.69);
+    group.add(art);
     const words=(x,y,t,fs,col)=>label(this,x,y,t,fs,col,null).setOrigin(0,.5);
-    const head='第 '+s.num+' 关    '+s.factions.length+' 国';
-    group.add([bg,portrait,words(start,-51,head,22,current?'#984315':'#ffd992'),
-      words(start,-5,s.name,38,current?'#173e4c':'#fff9dc'),
-      words(start,49,lessons[s.num-1],24,current?'#436064':'#dfefef')]);
+    group.add([
+      words(-123,-54,'第 '+s.num+' 关   ·   '+s.factions.length+' 国',24,unlocked?jade:muted),
+      words(-123,-4,s.name,40,unlocked?ink:'#435d62'),
+      words(-123,52,lessons[s.num-1],26,muted).setFontStyle('normal'),
+    ]);
     const sign=this.add.graphics();
     group.add(sign);
     if(done) {
-      checkMark(sign,258,-26,21);
-      const mark=best!=null?'最快 '+fmtTime(best):'已通关';
-      group.add(label(this,290,18,mark,21,'#a4ffcd',null).setOrigin(1,.5));
-    } else if(unlocked) {
-      sign.fillStyle(0xdc5617).fillRoundedRect(174,-36,110,72,28);
-      sign.fillStyle(0xff8726).fillRoundedRect(174,-40,110,70,28);
-      group.add(label(this,229,-5,s.num===4?'选国':'出战',29,'#fff9d6','#ad421c'));
-    } else {
-      sign.lineStyle(7,0xadc7ca).beginPath().arc(255,-16,14,Math.PI,2*Math.PI).strokePath();
-      sign.fillStyle(0xadc7ca).fillRoundedRect(231,-16,48,38,8);
-      sign.fillStyle(0x204155).fillCircle(255,0,6).fillRoundedRect(252,0,6,11,3);
+      checkMark(sign,238,-24,21);
+      group.add(label(this,238,27,best!=null?'最快 '+clock(best):'已通关',23,jade,null));
+    } else if(!unlocked) {
+      lock(sign,240,0);
     }
-    tap(this,group,360,y,640,185,()=>{
-      if(!unlocked){toast(this,'通关「'+STAGES[s.num-2].name+'」后解锁');return;}
+    const choose=()=>{
+      if(!unlocked){toast(this,'通关「'+STAGES[s.num-2].name+'」后解锁',1600,198);return;}
       if(s.num===4) this.scene.start('Pick',{back:'Stage'});
       else this.openSheet(s);
+    };
+    tap(this,group,360,y,648,188,choose);
+    if(unlocked&&!done) button(this,595,y,128,78,{
+      label:s.num===4?'选国':'出战',variant:current?'orange':'jade',fontSize:30,onClick:choose,
     });
   }
+
   openSheet(s){
+    this.__toast?.destroy();
     this.sheet?.destroy();
     const p=loadProfile(),save=loadCampaign(),lvl=s.level;
     const objs=[],add=o=>{objs.push(o.setDepth(303));return o;};
-    const top=353;
-    const dim=this.add.rectangle(W/2,H/2,W*6,H*3,0x051c32,.63).setDepth(300).setInteractive();
-    dim.on('pointerup',p=>{if(p.worldY<top-24)this.closeSheet();});
+    const write=(x,y,t,fs,col=ink)=>{
+      const item=add(label(this,x,y,t,fs,col,null));
+      return col===muted?item.setFontStyle('normal'):item;
+    };
+    const top=238;
+    const dim=this.add.rectangle(W/2,H/2,W*6,H*3,0x092430,.74).setDepth(300).setInteractive();
+    dim.on('pointerup',p=>{if(!p.wasCanceled && p.worldY<top)this.closeSheet();});
     const g=this.add.graphics().setDepth(301);
-    creamPanel(g,24,top,672,892,48);
+    creamPanel(g,34,top,652,986,24);
     objs.push(g,dim);
-    add(label(this,360,426,'第 '+s.num+' 关   '+s.name,43,'#124152',null));
-    add(button(this,627,424,78,70,{label:'×',fontSize:40,variant:'teal',onClick:()=>this.closeSheet()}));
-    g.fillStyle(0xb6e2ce).fillRoundedRect(64,496,216,219,28);
-    this.drawMiniPreview(g,lvl,74,502,196,202);
+    write(72,301,'第 '+s.num+' 关',27,jade).setOrigin(0,.5);
+    write(190,299,s.name,42).setOrigin(0,.5);
+    add(button(this,611,301,80,76,{label:'×',fontSize:42,variant:'teal',onClick:()=>this.closeSheet()}));
+    for (const y of [358,765,922]) g.lineStyle(2,0xdddbc9).lineBetween(69,y,651,y);
+
+    this.drawMiniPreview(g,lvl,69,389,229,225);
     const enemies=lvl.factions.filter(f=>f.id!==lvl.player).map(f=>f.name).join('、');
-    for(const [i,str] of ['我方   '+kingdom(lvl.player).name+'国','对手   '+enemies,'攻下 '+(lvl.factions.length-1)+' 座敌国都城','共 '+lvl.cities.length+' 座城池',s.mapDesc].entries()){
-      add(label(this,306,513+i*45,str,i===4?22:25,i===2?'#c74711':'#245259',null).setOrigin(0,.5));
+    const rows=[['我方',kingdom(lvl.player).name+'国'],['敌国',enemies],['城池',lvl.cities.length+' 座']];
+    for (const [i,[key,value]] of rows.entries()){
+      write(335,421+i*54,key,25,muted).setOrigin(0,.5);
+      write(420,421+i*54,value,28,i===0?jade:ink).setOrigin(0,.5);
     }
-    add(label(this,360,772,s.newFeature,25,'#874017',null));
-    add(mascot(this,118,874,36,kingdom(lvl.player),{skin:p.skin,flag:p.flag}));
-    add(button(this,425,865,440,83,{label:skinDef(p.skin).name+' · '+flagDef(p.flag).name+'   换装 ›',fontSize:27,variant:'jade',
+    write(335,585,s.mapDesc,23,muted).setOrigin(0,.5);
+    const goal=s.num===1?'攻下中山国都城灵寿':'守住都城，直到其余各国灭亡';
+    write(360,670,goal,32);
+    write(360,722,s.newFeature,25,jade);
+
+    add(mascot(this,124,852,44,kingdom(lvl.player),{skin:p.skin,flag:p.flag}));
+    write(252,818,'出战装扮',23,muted).setOrigin(0,.5);
+    const appearance=write(252,865,skinDef(p.skin).name+' · '+flagDef(p.flag).name,25).setOrigin(0,.5);
+    appearance.setScale(Math.min(1,244/appearance.width));
+    add(button(this,578,844,143,80,{label:'换装',fontSize:29,variant:'jade',
       onClick:()=>this.scene.start('Shop',{back:'Stage',pick:s.id})}));
-    const warning=lvl.features.save && save && kingdom(save.player)?'新对局将覆盖「'+stageById(save.stageId).name+'」的存档':'';
-    if (lvl.features.ads && !rewardedAvailable()) add(label(this,360,987,'开局可用火攻，先削弱敌军再出兵',26,'#225967',null));
+
+    const warning=lvl.features.save && save?'新对局将覆盖「'+stageById(save.stageId).name+'」的存档':'';
+    if (lvl.features.ads && !rewardedAvailable()) write(360,989,
+      lvl.features.fire ? '开局可用火攻，先削弱敌军再出兵' : '开局有 '+lvl.startGold+' 金，点己方城池即可升级',26,muted);
     deploy(this,{y:1149,ad:lvl.features.ads,warning,objects:objs,depth:303,
       onStart:bonus=>this.scene.start('Game',{stageId:s.id,player:lvl.player,bonus})});
     this.sheet={destroy:()=>objs.forEach(o=>o.destroy())};
   }
+
   drawMiniPreview(g,lvl,x,y,w,h){
     const xs=lvl.cities.map(c=>c.x),ys=lvl.cities.map(c=>c.y);
-    const sc=Math.min((w-24)/(Math.max(...xs)-Math.min(...xs)),(h-24)/(Math.max(...ys)-Math.min(...ys)));
+    const sc=Math.min((w-49)/(Math.max(...xs)-Math.min(...xs)),(h-49)/(Math.max(...ys)-Math.min(...ys)));
     const cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;
     const pos=c=>[x+w/2+(c.x-cx)*sc,y+h/2+(c.y-cy)*sc];
     const byId=Object.fromEntries(lvl.cities.map(c=>[c.id,c]));
-    g.lineStyle(4,0xfffbe3);
+    g.fillStyle(0xd1e6d8).fillRoundedRect(x,y,w,h,19);
+    for (const river of lvl.land.rivers || []) {
+      const path=river.map(([rx,ry])=>({
+        x:Phaser.Math.Clamp(x+w/2+(rx-cx)*sc,x,x+w),
+        y:Phaser.Math.Clamp(y+h/2+(ry-cy)*sc,y+19,y+h-19),
+      }));
+      g.lineStyle(6,0x86c9cf).strokePoints(path);
+    }
+    g.lineStyle(4,0xfff9eb);
     for(const [a,b] of lvl.roads) g.lineBetween(...pos(byId[a]),...pos(byId[b]));
     for(const c of lvl.cities){
-      const f=lvl.factions.find(f=>f.id===c.owner),r=c.type==='capital'?10:6;
-      if(c.type==='capital') g.fillStyle(0xffe14a).fillCircle(...pos(c),14);
-      g.fillStyle(f?tint(f):0xdcd9c6).fillCircle(...pos(c),r);
-      g.lineStyle(2,0x243451).strokeCircle(...pos(c),r);
+      const f=lvl.factions.find(f=>f.id===c.owner),capital=c.type==='capital',r=capital?10:6;
+      if(capital) g.fillStyle(0xffc353).fillCircle(...pos(c),14);
+      g.fillStyle(f?tint(f):0xfffbef).fillCircle(...pos(c),r);
+      g.lineStyle(2,0x254c52).strokeCircle(...pos(c),r);
     }
   }
   closeSheet(){this.sheet?.destroy();this.sheet=null;}

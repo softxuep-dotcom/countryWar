@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
-import { VERSION } from '../config.js';
+import { menuIcon } from '../ui/menuIcons.js';
 import { KINGDOMS, kingdom, stageById } from '../data/levels.js';
 import { dailyOrder,loadCleared,loadCampaign,loadProfile,isStageUnlocked,clearedStageCount,nextPlayableStage } from '../save.js';
-import { text,button,coinBadge,toast,attachUnlockCorner } from '../ui/widgets.js';
+import { creamPanel,button,coinBadge,toast,attachUnlockCorner } from '../ui/widgets.js';
 import { backdrop,crest,label,mascot,sparkles,tap,tint } from '../ui/lobbyArt.js';
 import { flagDef } from '../data/cosmetics.js';
 import { flagView } from '../ui/cosmetics.js';
@@ -21,6 +21,7 @@ export class MenuScene extends Phaser.Scene {
     if(q && !this.registry.get('jumped')) {
       this.registry.set('jumped',true);
       if(q==='stage') { this.scene.start('Stage');return; }
+      if(q==='shop') { this.scene.start('Shop',{back:'Menu'});return; }
       if(['stage1','stage2','stage3','tutorial'].includes(q)) {
         this.scene.start('Game',{stageId:q==='tutorial'?'stage1':q,player:'zhao'});return;
       }
@@ -38,21 +39,21 @@ export class MenuScene extends Phaser.Scene {
     const unlocked=isStageUnlocked('stage4',cleared);
     const unified=KINGDOMS.filter(k=>cleared.has('unify:'+k.id)).length;
 
-    button(this,99,84,132,75,{label:'设置',fontSize:29,variant:'teal',onClick:()=>openSettings(this)});
-    coinBadge(this,686,84,p.coins);
-    crest(this,360,238);
-    const ribbon=this.add.graphics().setY(-34);
+    const settings=button(this,101,84,140,64,{label:'设置',fontSize:27,variant:'ink',onClick:()=>openSettings(this)});
+    settings.container.add(menuIcon(this,'gear').setX(-39));
+    settings.label.x=19;
+    coinBadge(this,689,84,p.coins);
+    crest(this,360,235);
+    const silk=this.add.graphics();
     for(const side of [-1,1]) {
-      const points=[[137,388],[218,388],[204,428],[143,438],[159,410]].map(([dx,y])=>({x:360+side*dx,y}));
-      ribbon.fillStyle(0xce3b22).fillPoints(points,true);
-      ribbon.lineStyle(5,0x792d1a).strokePoints(points,true,true);
-      ribbon.lineStyle(2,0xffd06c).strokePoints(points,true,true);
+      const ends=[[161,353],[228,353],[209,381],[228,405],[161,405]].map(([dx,y])=>({x:360+side*dx,y}));
+      silk.fillStyle(0x10343f).fillPoints(ends,true);
+      silk.fillStyle(0x092637).fillTriangle(360+side*161,405,360+side*161,378,360+side*188,390);
+      silk.lineStyle(3,0xf2bf66).lineBetween(360+side*202,363,360+side*192,380);
     }
-    ribbon.fillStyle(0x86341c).fillRoundedRect(183,371,354,60,28);
-    ribbon.fillStyle(0xe94b29).fillRoundedRect(183,366,354,58,28);
-    ribbon.fillStyle(0xff7951).fillRoundedRect(190,370,340,22,14);
-    ribbon.lineStyle(4,0xffe684).strokeRoundedRect(183,366,354,58,28);
-    label(this,360,361,'拖线出兵   一统天下',30,'#fff8d7','#8d2815');
+    silk.fillStyle(0x184953).fillRoundedRect(172,330,376,60,9);
+    for(const x of [193,527])silk.fillStyle(0xffcf7f).fillPoints([{x:x-5,y:360},{x,y:352},{x:x+5,y:360},{x,y:368}],true);
+    label(this,360,360,'拖线出兵   一统天下',30,'#fff6d5',null);
     const main=saved || kingdom(p.lastKingdom) || kingdom('zhao');
     const illustrated=this.textures.exists('royal-items');
     const cast=(frame,x,y,size,angle)=>{
@@ -66,9 +67,10 @@ export class MenuScene extends Phaser.Scene {
     const hero=plain ? cast(6,358,578,338,-4) : mascot(this,344,607,108,main,{skin:p.skin});
     if(!plain) {
       const long=flagDef(p.flag).shape==='long';
-      hero.addAt(flagView(this,108,-58,long?74:97,tint(main),p.flag,main.name),0);
+      hero.addAt(flagView(this,p.skin==='plain'?112:143,-65,long?72:89,tint(main),p.flag,main.name),0);
     }
-    for (const [i,o] of [left,hero,right].entries()) {
+    const animated=!globalThis.window?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if(animated) for (const [i,o] of [left,hero,right].entries()) {
       this.tweens.add({targets:o,y:o.y-12,delay:i*190,duration:980+i*129,ease:'Sine.inOut',yoyo:true,repeat:-1});
     }
     tap(this,hero,350,580,467,282,openShop);
@@ -91,13 +93,36 @@ export class MenuScene extends Phaser.Scene {
       sub=stage.name+'   灭国 '+dead+'/'+foes.length+'   城池 '+pct+'%';
       action=()=>this.scene.start('Game',{stageId:stage.id,player:saved.id,resume:true});
     }
-    button(this,360,954,550,142,{label:title,sub,fontSize:53,subSize:25,variant:'orange',onClick:action});
-    const y=1124;
-    button(this,141,y,181,114,{label:'选关',sub:'通关 '+done+'/4',fontSize:34,subSize:23,variant:'teal',onClick:openStage});
-    button(this,360,y,224,114,{label:'列国争霸',sub:unlocked?'已一统 '+unified+'/7 国':'过第 3 关解锁',fontSize:34,subSize:23,
-      variant:unlocked?'jade':'muted',onClick:()=>unlocked?this.scene.start('Pick',{back:'Menu'}):toast(this,'通关「中原逐鹿」后解锁',1600,762)});
-    button(this,579,y,181,114,{label:'府库',sub:'皮肤与国旗',fontSize:34,subSize:23,variant:'jade',onClick:openShop});
-    text(this,360,1238,'v'+VERSION,{fontSize:'18px',color:'#fffde3',stroke:'#174842',strokeThickness:4}).setOrigin(.5);
+    const launch=button(this,360,947,604,132,{label:title,sub,fontSize:51,subSize:25,variant:'orange',onClick:action});
+    const trim=this.add.graphics();
+    for(const side of [-1,1]) {
+      for(const [dx,dy] of [[177,0],[215,-11],[200,11]]) {
+        trim.fillStyle(0xb26320,.41).fillRoundedRect(side*dx-24,dy-2,48,4,2);
+      }
+      const x=side*151;
+      trim.fillStyle(0xb26320,.76).fillPoints([{x:x-6,y:0},{x,y:-10},{x:x+6,y:0},{x,y:10}],true);
+    }
+    trim.y=launch.label.y;
+    launch.container.add(trim);
+
+    const rail=this.add.graphics();
+    creamPanel(rail,44,1048,632,179,24);
+    for(const x of [254,466])rail.lineStyle(2,0xe1d5bd).lineBetween(x,1073,x,1202);
+    const goPick=()=>unlocked?this.scene.start('Pick',{back:'Menu'}):toast(this,'通关「中原逐鹿」后解锁',1600,762);
+    const entries=[
+      ['map','选关','已通关 '+done+' / 4',openStage],
+      ['city','列国争霸',unlocked?'一统 '+unified+' / 7 国':'第 3 关后解锁',goPick],
+      ['chest','府库','皮肤与国旗',openShop],
+    ];
+    entries.forEach(([icon,caption,hint,action],i)=>{
+      const x=150+i*210;
+      const group=this.add.container(x,1138,[
+        menuIcon(this,icon).setY(-42),
+        label(this,0,15,caption,31,'#153743',null),
+        label(this,0,57,hint,22,'#546963',null).setFontStyle('normal'),
+      ]);
+      tap(this,group,x,1138,208,178,action);
+    });
     attachUnlockCorner(this,()=>this.scene.restart({unlockedToast:true}));
     if(this.unlockedToast) toast(this,'已解锁全部关卡');
     watchInvitations(this);
@@ -105,25 +130,22 @@ export class MenuScene extends Phaser.Scene {
 
   showOrder({count,goal,reward,done}) {
     const g=this.add.graphics();
-    g.fillStyle(0x14353a,.25).fillRoundedRect(58,756,604,107,36);
-    g.fillStyle(0x083e45).fillRoundedRect(58,748,604,107,36);
-    g.lineStyle(4,0xffdf80).strokeRoundedRect(62,752,596,99,32);
-    // A seal-shaped tag, three progress notches and a coin use the same palette as the HUD.
-    const tag=this.add.graphics().setPosition(117,801).setAngle(-9);
-    tag.fillStyle(done?0x04866d:0xd43a24).fillRoundedRect(-33,-33,66,66,12);
-    tag.lineStyle(3,0xffeda6).strokeRoundedRect(-29,-29,58,58,9);
-    label(this,117,801,done?'赏':'令',39,'#fff3c0',null).setAngle(-9);
-    label(this,172,781,'今日军令',28,'#ffe67b',null).setOrigin(0,.5);
-    label(this,305,781,'攻占 '+goal+' 座城',26,'#fffdec',null).setOrigin(0,.5);
+    g.fillStyle(0x102e3b,.22).fillRoundedRect(58,752,604,104,21);
+    g.fillStyle(0x123b48,.98).fillRoundedRect(58,746,604,104,21);
+    const tag=this.add.graphics().setPosition(119,798).setAngle(-8);
+    tag.fillStyle(done?0x107965:0xbd4638).fillRoundedRect(-31,-31,62,62,10);
+    tag.lineStyle(2,0xffefcb).strokeRoundedRect(-26,-26,52,52,7);
+    label(this,119,798,done?'赏':'令',37,'#fff3d6',null).setAngle(-8);
+    label(this,172,779,'今日军令',27,'#ffda90',null).setOrigin(0,.5);
+    label(this,305,779,'攻占 '+goal+' 座城',25,'#fff8e6',null).setOrigin(0,.5);
     const step=250/goal;
-    for(let i=0;i<goal;i++){
-      const x=172+i*step;
-      g.fillStyle(i<count?0x58de9b:0x2d6567).fillRoundedRect(x,815,step-7,17,7);
-      if(i<count) g.fillStyle(0xadffb1).fillRoundedRect(x+3,816,step-13,5,2);
+    for(let i=0;i<goal;i++) {
+      g.fillStyle(i<count?0x6cddb3:0x42636c).fillRoundedRect(172+i*step,814,step-7,12,5);
     }
-    label(this,462,823,count+'/'+goal,24,'#ffffff',null);
-    this.add.image(538,800,'royal-items',4).setDisplaySize(53,53);
-    label(this,597,786,'+'+reward,31,'#ffe477',null);
-    label(this,598,820,done?'已领取':'刀币',21,done?'#8effbe':'#fff5d1',null);
+    label(this,459,819,count+' / '+goal,22,'#e3f1e8',null);
+    g.lineStyle(2,0x51747a).lineBetween(505,766,505,830);
+    this.add.image(547,797,'royal-items',4).setDisplaySize(49,49);
+    label(this,604,780,'+'+reward,29,'#ffda90',null);
+    label(this,604,817,done?'已领取':'刀币',21,done?'#a4efc8':'#fff5d1',null);
   }
 }
