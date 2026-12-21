@@ -46,6 +46,7 @@ export class MapPainter {
     // 大地图用稍大步长，保持纹理尺寸和重绘速度都很轻
     this.scale = 2;
     this.revision = 0;
+    this.pending = [];
     this.atlas = level.land.coast ? level.land : null;
     this.w = Math.ceil(mw / this.scale);
     this.h = Math.ceil(mh / this.scale);
@@ -181,6 +182,28 @@ export class MapPainter {
     }
   }
 
+  // 路径和势力条立即失效。区域颜色相对于最后上传的纹理比较，涵盖灭国和复活时的多城变化。
+  territoriesChanged() {
+    this.revision++;
+    this.pending.length=0;
+    for (const c of this.world.cities) {
+      if (this.paintedOwners[c.id]!==c.owner) this.pending.push(this.bounds[c.id]);
+    }
+  }
+
+  // 相机进入变化区域前再上传整图。用当前 scroll 和 zoom，避免 worldView 晚一帧。
+  flushVisible(cam) {
+    if (!this.pending.length) return;
+    const cx=cam.scrollX+cam.width/2, cy=cam.scrollY+cam.height/2;
+    const halfW=cam.width/(2*cam.zoom)+48, halfH=cam.height/(2*cam.zoom)+48;
+    for (const b of this.pending) {
+      if (b.left*this.scale>cx+halfW || b.right*this.scale<cx-halfW ||
+          b.top*this.scale>cy+halfH || b.bottom*this.scale<cy-halfH) continue;
+      this.paint();
+      return;
+    }
+  }
+
   paint() {
     const {w,h,near,shade}=this;
     const owners=this.world.cities.map(c=>c.owner);
@@ -198,7 +221,8 @@ export class MapPainter {
     if (!this.overview) this.ctx.drawImage(this.details,0,0);
     this.drawGeography(owners);
     this.tex.refresh();
-    this.revision++;
+    this.paintedOwners=owners;
+    this.pending.length=0;
   }
 
   drawGeography(owners) {

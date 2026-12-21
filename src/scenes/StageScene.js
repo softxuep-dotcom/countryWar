@@ -1,12 +1,12 @@
 import Phaser from 'phaser';
 import { W,H,COINS } from '../config.js';
-import { STAGES,stageById,kingdom } from '../data/levels.js';
+import { ALL_KINGDOMS,STAGES,stageById,kingdom } from '../data/levels.js';
 import { skinDef,flagDef } from '../data/cosmetics.js';
 import { loadCleared,loadBestTimes,loadCampaign,loadProfile,unifiedCount,isStageUnlocked,isStageCleared,nextPlayableStage } from '../save.js';
 import { button,toast,attachUnlockCorner,creamPanel } from '../ui/widgets.js';
 import { label,mascot,header,tap,deploy,tint } from '../ui/lobbyArt.js';
 import { rewardedAvailable } from '../ui/ads.js';
-import { mountains,checkMark,lock } from '../ui/campaignArt.js';
+import { mountains,checkMark,lock,campaignWarning } from '../ui/campaignArt.js';
 import { clock } from '../challenge.js';
 
 const lessons=['拖线合兵，攻下灵寿','升级城池，击退魏韩','火攻破城，五国混战','七雄任选，逐鹿天下'];
@@ -16,6 +16,7 @@ export class StageScene extends Phaser.Scene {
   constructor(){super('Stage');}
   init(data){
     this.reopen=data?.pick;
+    this.deployment=data?.deployment;
     this.unlockedToast=!!data?.unlockedToast;
     // Phaser 在下次无参进入时会复用上次的 data，详情页只应在换装返回时自动展开一次。
     this.sys.settings.data={};
@@ -37,13 +38,13 @@ export class StageScene extends Phaser.Scene {
       if(i) route.lineStyle(5,unlocked?0xffc353:0xd6e1dc,.75).lineBetween(132,y-132,132,y-88);
       this.makeCard(s,y,{unlocked,done,current:s.id===next&&!done,best:best[s.id]});
     }
-    const hint=n<3?'前三关首次通关各得 '+COINS.stageFirst+' 刀币':'七国专属旗已收集  '+unifiedCount()+' / 7';
+    const hint=n<3?'前三关首次通关各得 '+COINS.stageFirst+' 刀币':'列国专属旗已收集  '+unifiedCount()+' / '+ALL_KINGDOMS.length;
     const reward=label(this,384,1180,hint,27);
     if (n<3) this.add.image(350-reward.width/2,1180,'royal-items',4).setDisplaySize(47,47);
     else reward.setX(360);
     attachUnlockCorner(this,()=>this.scene.restart({unlockedToast:true}));
     if(this.unlockedToast) toast(this,'已解锁全部关卡');
-    if(['stage1','stage2','stage3'].includes(this.reopen)) this.openSheet(stageById(this.reopen));
+    if(['stage1','stage2','stage3'].includes(this.reopen)) this.openSheet(stageById(this.reopen),this.deployment);
   }
 
   makeCard(s,y,{unlocked,done,current,best}){
@@ -93,7 +94,7 @@ export class StageScene extends Phaser.Scene {
     });
   }
 
-  openSheet(s){
+  openSheet(s,deployment={}){
     this.__toast?.destroy();
     this.sheet?.destroy();
     const p=loadProfile(),save=loadCampaign(),lvl=s.level;
@@ -113,34 +114,35 @@ export class StageScene extends Phaser.Scene {
     add(button(this,611,301,80,76,{label:'×',fontSize:42,variant:'teal',onClick:()=>this.closeSheet()}));
     for (const y of [358,765,922]) g.lineStyle(2,0xdddbc9).lineBetween(69,y,651,y);
 
-    this.drawMiniPreview(g,lvl,69,389,229,225);
-    const enemies=lvl.factions.filter(f=>f.id!==lvl.player).map(f=>f.name).join('、');
-    const rows=[['我方',kingdom(lvl.player).name+'国'],['敌国',enemies],['城池',lvl.cities.length+' 座']];
+    this.drawMiniPreview(g,lvl,65,381,245,245,write);
+    const enemies=lvl.factions.filter(f=>f.id!==lvl.player).map(f=>f.name);
+    const home=lvl.cities.find(c=>c.type==='capital' && c.owner===lvl.player);
+    const rows=[['我方',kingdom(lvl.player).name+'国 · '+home.name],['敌国',enemies.join('、')],['城池',lvl.cities.length+' 座']];
     for (const [i,[key,value]] of rows.entries()){
-      write(335,421+i*54,key,25,muted).setOrigin(0,.5);
-      write(420,421+i*54,value,28,i===0?jade:ink).setOrigin(0,.5);
+      write(340,421+i*54,key,27,muted).setOrigin(0,.5);
+      write(424,421+i*54,value,29,i===0?jade:ink).setOrigin(0,.5);
     }
-    write(335,585,s.mapDesc,23,muted).setOrigin(0,.5);
-    const goal=s.num===1?'攻下中山国都城灵寿':'守住都城，直到其余各国灭亡';
-    write(360,670,goal,32);
-    write(360,722,s.newFeature,25,jade);
+    write(340,585,lvl.scrollable?'拖动地图，双指缩放':s.mapDesc,26,muted).setOrigin(0,.5);
+    const goal=s.num===1?'攻下中山国都城灵寿':'守住'+home.name+'，击败其余 '+enemies.length+' 国';
+    write(360,670,goal,33);
+    write(360,722,lvl.features.save?'火攻破城 · 大地图 · 自动存档':s.newFeature,26,jade);
 
     add(mascot(this,124,852,44,kingdom(lvl.player),{skin:p.skin,flag:p.flag}));
-    write(252,818,'出战装扮',23,muted).setOrigin(0,.5);
+    write(252,818,'出战装扮',25,muted).setOrigin(0,.5);
     const appearance=write(252,865,skinDef(p.skin).name+' · '+flagDef(p.flag).name,25).setOrigin(0,.5);
     appearance.setScale(Math.min(1,244/appearance.width));
     add(button(this,578,844,143,80,{label:'换装',fontSize:29,variant:'jade',
-      onClick:()=>this.scene.start('Shop',{back:'Stage',pick:s.id})}));
+      onClick:()=>this.scene.start('Shop',{back:'Stage',pick:s.id,deployment})}));
 
-    const warning=lvl.features.save && save?'新对局将覆盖「'+stageById(save.stageId).name+'」的存档':'';
-    if (lvl.features.ads && !rewardedAvailable()) write(360,989,
+    const warning=lvl.features.save ? campaignWarning(save) : '';
+    if (lvl.features.ads && !rewardedAvailable() && !deployment.reinforced) write(360,989,
       lvl.features.fire ? '开局可用火攻，先削弱敌军再出兵' : '开局有 '+lvl.startGold+' 金，点己方城池即可升级',26,muted);
-    deploy(this,{y:1149,ad:lvl.features.ads,warning,objects:objs,depth:303,
-      onStart:bonus=>this.scene.start('Game',{stageId:s.id,player:lvl.player,bonus})});
+    deploy(this,{y:1149,ad:lvl.features.ads,warning,deployment,objects:objs,depth:303,
+      onStart:(bonus,rewardedThisGame)=>this.scene.start('Game',{stageId:s.id,player:lvl.player,bonus,rewardedThisGame})});
     this.sheet={destroy:()=>objs.forEach(o=>o.destroy())};
   }
 
-  drawMiniPreview(g,lvl,x,y,w,h){
+  drawMiniPreview(g,lvl,x,y,w,h,write){
     const xs=lvl.cities.map(c=>c.x),ys=lvl.cities.map(c=>c.y);
     const sc=Math.min((w-49)/(Math.max(...xs)-Math.min(...xs)),(h-49)/(Math.max(...ys)-Math.min(...ys)));
     const cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;
@@ -157,10 +159,17 @@ export class StageScene extends Phaser.Scene {
     g.lineStyle(4,0xfff9eb);
     for(const [a,b] of lvl.roads) g.lineBetween(...pos(byId[a]),...pos(byId[b]));
     for(const c of lvl.cities){
-      const f=lvl.factions.find(f=>f.id===c.owner),capital=c.type==='capital',r=capital?10:6;
-      if(capital) g.fillStyle(0xffc353).fillCircle(...pos(c),14);
-      g.fillStyle(f?tint(f):0xfffbef).fillCircle(...pos(c),r);
-      g.lineStyle(2,0x254c52).strokeCircle(...pos(c),r);
+      const f=lvl.factions.find(f=>f.id===c.owner);
+      const [px,py]=pos(c);
+      if(c.type==='capital') {
+        const width=f.name.length===1?34:62;
+        g.fillStyle(tint(f)).fillRoundedRect(px-width/2,py-17,width,34,8);
+        g.lineStyle(2,0x254c52).strokeRoundedRect(px-width/2,py-17,width,34,8);
+        write(px,py,f.name,24,f.id==='zhongshan'?'#fff7e6':ink);
+      } else {
+        g.fillStyle(f?tint(f):0xfffbef).fillCircle(px,py,7);
+        g.lineStyle(2,0x254c52).strokeCircle(px,py,7);
+      }
     }
   }
   closeSheet(){this.sheet?.destroy();this.sheet=null;}

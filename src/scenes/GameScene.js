@@ -2,21 +2,23 @@ import { mascot } from "../ui/mascots.js";
 import { guideHand, royalFlag, stickerFrame, stickerAction, mapClouds, orderDock, reaction, strengthPlate, victoryRibbon, cityBase } from '../ui/stickerBattle.js';
 import Phaser from 'phaser';
 import { W, H, NEUTRAL, CITY_TYPES, SKILLS, SEND_RATIO, ASSAULT_RATIO, COINS, ADS } from '../config.js';
-import { buildStageLevel, stageById } from '../data/levels.js';
-import { THEMES } from '../data/themes.js';
+import { buildStageLevel, stageById, OTHER_KINGDOMS } from '../data/levels.js';
+import { THEMES, tint } from '../data/themes.js';
 import { exclusiveFlagOf, skinDef } from '../data/cosmetics.js';
 import { World } from '../game/World.js';
+import { crossedAllies } from '../game/OrderGesture.js';
 import { advanceBattle, DEFAULT_SPEED, SPEED_RATES } from '../game/BattleTempo.js';
 import { AIController, aiParams } from '../game/AI.js';
 import { MapPainter } from '../game/MapPainter.js';
 import { placeBridges, landscapeStamp } from '../game/Terrain.js';
 import { BattleEffects } from '../game/BattleEffects.js';
 import {
-  markCleared, loadCleared, unifiedCount, recordBestTime, dailyOrder, recordConquest,
+  markCleared, loadCleared, unifiedCount, recordBestTime, dailyOrder, recordConquest, hasPendingProgress,
   loadCampaign, saveCampaign, markCampaignDefeated, clearCampaign, loadProfile, updateProfile, addCoins,
 } from '../save.js';
 import { cue, setMusicScene } from '../audio.js';
 import { feedbackSwitches } from '../ui/settings.js';
+import { showStandings } from '../ui/standings.js';
 import { showBattleCard } from '../ui/duel.js';
 import { duelVerdict } from '../challenge.js';
 import { Platform } from '../platform.js';
@@ -25,6 +27,7 @@ import { drawFlag, flagView } from '../ui/cosmetics.js';
 import { rewardedAvailable, showRewarded, maybeInterstitial } from '../ui/ads.js';
 
 const PLAYER_RING = 0xffd54a;
+const TAP_SLOP = 12;
 const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 export class GameScene extends Phaser.Scene {
@@ -44,6 +47,7 @@ export class GameScene extends Phaser.Scene {
     this.resume = !this.duel && !!data?.resume;
     this.retry = this.resume && !!data?.retry;
     this.bonus = data?.bonus || 0;
+    this.rewardedThisGame = !!(this.bonus || data?.rewardedThisGame);
   }
 
   // ---------- 双相机辅助（大地图时世界相机与 HUD 相机分离） ----------
@@ -102,28 +106,37 @@ export class GameScene extends Phaser.Scene {
     this.events.once('shutdown',()=>{
       setMusicScene('menu');
       if (window.__lieguo?.scene===this) delete window.__lieguo;
+      // Phaser 会复用场景实例，离开战场时主动释放本局的大图和绘制缓冲。
+      for (const key of [this.painter?.tex.key,'world-roads','conquest-0','conquest-1']) {
+        if (key && this.textures.exists(key)) this.textures.remove(key);
+      }
+      this.painter=null;
+      this.battleFx=null;
+      this.placeBattleHud=null;
     });
     this.stageMeta = stageById(this.stageId);
     const previous = this.resume ? loadCampaign() : null;
-    const legacy = previous?.stageId === 'stage4' && previous.player === this.playerId && !previous.snap?.factions?.lu;
-    const originalAtlas = previous?.stageId === 'stage4' && previous.player === this.playerId && previous.snap?.cities?.length === 36;
+    const oldMap = previous?.stageId === 'stage4' && previous.player === this.playerId && !OTHER_KINGDOMS.some(k=>k.id===this.playerId);
+    const legacy = oldMap && previous.snap?.cities?.length === 34;
+    const originalAtlas = oldMap && previous.snap?.cities?.length === 36;
     this.level = buildStageLevel(this.stageId, this.playerId, legacy, originalAtlas);
     this.hudTop = 96;
     this.hudBottom = 1162;
     this.features = this.level.features || { upgrade: true, fire: true, save: true, ads: true };
     if (this.duel) this.features = { ...this.features, save:false, ads:false };
     this.scrollable = !!this.level.scrollable;
+    this.fixedIconScale = this.stageId==='stage1' ? 1.48 : 1.18;
     this.mapW = this.level.mapSize?.w || W;
     this.mapH = this.level.mapSize?.h || H;
     this.theme = { ...THEMES[this.level.theme], panel: 0x036559, accent: '#fff4ce', neutral: 0xa1abbf };
-    const colors = { qi: 0x3de698, wei: 0xb777ed, han: 0xffda24, zhao: 0xff9125, yan: 0x31c7f8,
-      chu: 0xff5550, qin: 0x578ceb, zhongshan: 0xc7844f, song: 0xfb8063, lu: 0xff77ba, zhou: 0xbada36 };
-    this.level = { ...this.level, factions: this.level.factions.map(f => ({ ...f, color: colors[f.id] ?? f.color })) };
+    this.level = { ...this.level, factions: this.level.factions.map(f => ({ ...f, color: tint(f) })) };
     this.world = new World(this.level);
 
     this.setupCameras();
 
     this.resumed = false;
+    this.hasCampaign = false;
+    this.campaignClearFailed = false;
     this.restoreFailed = false;
     this.saveFailed = false;
     this.reportOpen = false;
@@ -147,6 +160,7 @@ export class GameScene extends Phaser.Scene {
       const save = previous;
       if (this.resume && save && save.stageId === this.stageId && save.player === this.playerId && this.world.restore(save.snap)) {
         this.resumed = true;
+        this.hasCampaign = true;
         this.retry = (this.retry || !!save.defeated) && this.world.resumeAfterDefeat();
         this.stageCoins = save.coins || 0;
         this.orderReward = Number.isSafeInteger(save.snap.orderReward) ? save.snap.orderReward : 0;
@@ -159,7 +173,10 @@ export class GameScene extends Phaser.Scene {
           const cap = this.world.capitalOf(this.playerId);
           if (cap) cap.troops = Math.min(this.world.capOf(cap), cap.troops + this.bonus);
         }
-        this.saveFailed = !saveCampaign(this.playerId, this.world.snapshot(), null, 0, this.stageId);
+        const snap = this.world.snapshot();
+        snap.boosts = { rewardedThisGame:this.rewardedThisGame };
+        this.saveFailed = !saveCampaign(this.playerId, snap, null, 0, this.stageId);
+        this.hasCampaign = !this.saveFailed;
       }
       this.bindAutoSave();
     } else if (this.bonus) {
@@ -167,13 +184,14 @@ export class GameScene extends Phaser.Scene {
       if (cap) cap.troops = Math.min(this.world.capOf(cap), cap.troops + this.bonus);
     }
 
-    // 每灭一国重置：③ 急用火攻、① 援军复活各一次
+    // 保留旧存档已领取的免费火攻。复活次数随战役保存，灭国不再刷新。
     const boosts = this.resumed ? previous.snap.boosts : null;
-    this.fireAdUsed = !!boosts?.fireUsed;
     this.freeFire = !!boosts?.freeFire;
     this.reviveUsed = !!boosts?.revived;
+    this.rewardedThisGame ||= !!(boosts?.rewardedThisGame || this.reviveUsed || boosts?.fireUsed || this.freeFire);
     this.doubled = false;
     this.unlocks = [];
+    this.openedKingdoms = [];
     this.leaving = false;
     this.countedGame = false;
     this.ais = this.level.factions
@@ -192,7 +210,6 @@ export class GameScene extends Phaser.Scene {
     this.panel = null;
     this.ended = false;
     this.resultShown = false;
-    this.validTargets = new Set();
     this.toastObj = null;
     this.lastPointer = null;
 
@@ -367,6 +384,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.handleEdgeScroll(dt);
     this.handleEvents();
+    this.painter.flushVisible(this.cameras.main);
     if (this.features.save && !this.paused && !this.ended && this.world.time - this.lastSavedTime >= 10) {
       this.saveLocalProgress();
     }
@@ -410,7 +428,7 @@ export class GameScene extends Phaser.Scene {
     const speed = 610 / (this.mapZoom * Math.max(1, Math.hypot(vx, vy)));
     cam.scrollX = cam.clampX(cam.scrollX + vx * speed * dt);
     cam.scrollY = cam.clampY(cam.scrollY + vy * speed * dt);
-    this.trackOrder(this.lastPointer, hp);
+    this.trackOrder(this.lastPointer, hp, true);
   }
 
   // ---------- 小工具 ----------
@@ -428,17 +446,20 @@ export class GameScene extends Phaser.Scene {
     let bd = Infinity;
     let labelHit = null;
     for (const c of this.world.cities) {
+      const {cont,plate}=this.cityViews[c.id];
+      if (!cont.visible) continue;
+      if (includeLabels && plate.visible) {
+        // 兵牌本体优先于邻城扩大的触控范围，缩小地图时也可直接从数字起手。
+        const dx=Math.abs((x-c.x)/cont.scaleX-plate.x)-plate.displayWidth/2;
+        const dy=Math.abs((y-c.y)/cont.scaleY-plate.y)-plate.displayHeight/2;
+        if (dx<=0 && dy<=0) return c;
+        if (dx<=4 && dy<=3) labelHit=c;
+      }
       const d = Math.hypot(c.x - x, c.y - y);
       const r = this.cityRadius(c);
       if (d < Math.max(36, r * this.mapZoom + extra) / this.mapZoom && d < bd) {
         best = c;
         bd = d;
-      }
-      if (!best && includeLabels) {
-        const { cont, plate } = this.cityViews[c.id];
-        const dx = (x - c.x) / cont.scaleX, dy = (y - c.y) / cont.scaleY;
-        if (plate.visible && Math.abs(dx) <= plate.displayWidth / 2 + 4 &&
-            Math.abs(dy - plate.y) <= plate.displayHeight / 2 + 3) labelHit = c;
       }
     }
     return best || labelHit;
@@ -581,6 +602,7 @@ export class GameScene extends Phaser.Scene {
 
   makeCityView(c) {
     const cont = this.toWorld(this.add.container(c.x, c.y).setDepth(20));
+    if (!this.scrollable) cont.setScale(this.fixedIconScale);
     const v = { c, cont, flagObj: null, owner: null, effType: null, shown: -1, level: -1 };
     this.populateCityView(v);
     return v;
@@ -611,14 +633,25 @@ export class GameScene extends Phaser.Scene {
       fontStyle:'bold',fontSize:capital?'27px':'25px',resolution:2,
     }).setOrigin(.5);
     const plate=this.add.image(0,num.y+1,strengthPlate(this,'rival'));
-    const growth=caption('↑',26).setPosition(size+10,-9).setColor('#99ff59').setVisible(false);
+    const growth=caption('↑',23).setPosition(size+10,10).setColor('#99ff59').setVisible(false);
     const flame=this.add.image(-size*.85,-size*.94,'royal-items',5).setDisplaySize(40,40).setVisible(false);
     const parts=[shadow,warn,ring,face,plate,num,pips,growth,flame];
     if (country) parts.push(country);
     const badge=this.theme.badges[effType];
     if(badge && !capital) {
-      parts.push(this.add.circle(size*.89,-size*.69,14,0xffce57).setStrokeStyle(2,0x663927));
-      parts.push(caption(badge,17).setStroke('#6f301c',3).setPosition(size*.89,-size*.69));
+      // 关隘是青色盾牌，粮仓是麦金圆印，缩小战场后仍能按轮廓区分。
+      const x=24,y=-20;
+      const plate=this.add.graphics().setPosition(x,y);
+      if (effType==='pass') {
+        const shield=[[-17,-16],[17,-16],[16,6],[10,14],[0,20],[-10,14],[-16,6]].map(([x,y])=>({x,y}));
+        plate.fillStyle(0x164b5c).fillPoints(shield,true);
+        plate.lineStyle(3,0xfff8e8).strokePoints(shield,true,true);
+      } else {
+        plate.fillStyle(0xffd66c).fillCircle(0,0,17);
+        plate.lineStyle(3,0x643e19).strokeCircle(0,0,17);
+      }
+      parts.push(plate,text(this,x,y-1,badge,{fontSize:'23px',fontStyle:'bold',resolution:2,
+        color:effType==='pass'?'#fffaf0':'#59320f'}).setOrigin(.5));
     }
     v.cont.add(parts);
     Object.assign(v, {body:{radius:size},face,shadow,ring,warn,pips,num,country,plate,flame,growth,mood:null});
@@ -638,7 +671,7 @@ export class GameScene extends Phaser.Scene {
     }
     const pulse = 0.55 + 0.45 * Math.sin(time / 120);
     const overview = this.isOverview();
-    const iconScale = !this.scrollable ? (this.stageId==='stage1' ? 1.48 : 1.18)
+    const iconScale = !this.scrollable ? this.fixedIconScale
       : overview ? .59 / this.mapZoom
       : Math.min(1.12, .94 * this.mapZoom / this.battleZoom() + .045) / Math.min(1,this.mapZoom);
     const cam=this.cameras.main;
@@ -684,7 +717,7 @@ export class GameScene extends Phaser.Scene {
       const alive = !overview && !this.paused;
       const aiming = this.drag && !this.drag.outside;
       const primary = aiming && (this.drag.hover===c || this.drag.sources.includes(c.id));
-      const available = aiming ? this.validTargets.has(c.id) : this.skillMode && !mine;
+      const available = aiming ? this.drag.paths.has(c.id) : this.skillMode && !mine;
       const selected = this.panel?.city === c;
       const layer=primary || selected ? 24 : available ? 23 : 20;
       if (v.selected !== selected) {
@@ -926,6 +959,7 @@ export class GameScene extends Phaser.Scene {
         '拖动空地看地图，出兵时靠近屏幕边缘也能移动地图',
         '双指或滚轮缩放，轻点全图放大',
         '点左上角头像，立即回到都城',
+        ...(!this.duel ? ['点顶部「战局」查看兵力，定位敌都'] : []),
       ],
       buttons: [
         { label: '开始征战', primary: true, onClick: () => {
@@ -1051,7 +1085,7 @@ export class GameScene extends Phaser.Scene {
     if (!pointer.isDown) { this.resetGesture(); return; }
     this.lastPointer = pointer;
     const hp = this.hudPoint(pointer);
-    if (!gesture.moved && Math.hypot(hp.x - gesture.sx, hp.y - gesture.sy) < 8) return;
+    if (!gesture.moved && Math.hypot(hp.x - gesture.sx, hp.y - gesture.sy) < TAP_SLOP) return;
     gesture.moved = true;
     if (this.drag) {
       this.trackOrder(pointer, hp);
@@ -1070,9 +1104,10 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  trackOrder(pointer, hp) {
+  trackOrder(pointer, hp, autoScroll=false) {
     const d = this.drag;
     const wp = this.mapPoint(pointer);
+    const prevX=d.px, prevY=d.py, reenter=d.outside;
     d.px = wp.x;
     d.py = wp.y;
     d.outside = !this.inBattleArea(hp);
@@ -1080,13 +1115,16 @@ export class GameScene extends Phaser.Scene {
     const next = hit && hit.id !== d.sources[0] ? hit : null;
     if (next!==d.hover) d.targetTime=this.time.now;
     d.hover=next;
-    // 悬停时可以吸附到字牌，但要经过球体才把友军加入合攻，避免扫到邻城。
-    if (d.hover?.owner === this.world.player && !d.sources.includes(hit.id) &&
-      Math.hypot(hit.x - wp.x, hit.y - wp.y) < this.cityRadius(hit) + 4 / this.mapZoom) {
-      d.sources.push(hit.id);
+    // 手指离开战区、重新进入或停在边缘滚屏时，不沿途选兵。
+    if (autoScroll || d.outside || reenter) return;
+    const w=this.world;
+    const crossed=crossedAllies(w.cities,w.player,prevX,prevY,wp.x,wp.y,d.sources,
+      c=>this.cityRadius(c) + 4/this.mapZoom);
+    if (crossed.length) {
+      d.sources.push(...crossed);
       cue('link');
-      this.computeTargets();
-      this.fxRing(hit.x, hit.y, 0xffe250);
+      this.computeTargets(crossed);
+      for (const id of crossed) this.fxRing(w.cities[id].x,w.cities[id].y,0xffe250);
     }
   }
 
@@ -1099,7 +1137,7 @@ export class GameScene extends Phaser.Scene {
     if (gesture?.id !== pointer.id) return;
     const hp = this.hudPoint(pointer);
     if (!this.inBattleArea(hp)) { this.resetGesture(); return; }
-    const moved = gesture.moved || Math.hypot(hp.x - gesture.sx, hp.y - gesture.sy) >= 8;
+    const moved = gesture.moved || Math.hypot(hp.x - gesture.sx, hp.y - gesture.sy) >= TAP_SLOP;
     if (this.pan) {
       const pan = this.pan;
       this.pan = null;
@@ -1137,7 +1175,8 @@ export class GameScene extends Phaser.Scene {
       this.fxRing(target.x, target.y, 0xffce36);
       this.buzz('light');
       this.waitingForOrder = false;
-      this.advanceHint('send');
+      if (target.owner!==w.player) this.advanceHint('send');
+      else if (this.hintWait==='send') this.toast('已派兵增援，拖到灰城或敌城可进攻',1900);
     } else {
       const reachable = d.sources.some(id => w.canOrder(w.player, id, target.id));
       const full = target.owner === w.player && !w.reinforcementRoom(target);
@@ -1154,20 +1193,18 @@ export class GameScene extends Phaser.Scene {
     for(const o of this.hintObjs || []) o.setVisible(true);
   }
 
-  computeTargets() {
-    const w = this.world;
-    this.drag.revision=this.painter.revision;
-    this.drag.paths=new Map();
-    this.validTargets = new Set();
-    for (const c of w.cities) {
-      const paths=new Map();
-      for (const s of this.drag.sources) {
-        if (s===c.id) continue;
-        const path=w.canOrder(w.player,s,c.id);
-        if(path) paths.set(s,path);
+  computeTargets(added) {
+    const w=this.world, d=this.drag;
+    if (!added || d.revision!==this.painter.revision) {
+      d.revision=this.painter.revision;
+      d.paths=new Map();
+      added=d.sources;
+    }
+    for (const src of added) {
+      for (const [dst,path] of w.orderPaths(w.player,src)) {
+        if (!d.paths.has(dst)) d.paths.set(dst,new Map());
+        d.paths.get(dst).set(src,path);
       }
-      if(paths.size) this.validTargets.add(c.id);
-      this.drag.paths.set(c.id,paths);
     }
   }
 
@@ -1185,7 +1222,7 @@ export class GameScene extends Phaser.Scene {
     const w = this.world;
     const u = 1 / this.mapZoom;
     const pulse = 2 + 2 * Math.sin(this.time.now / 105);
-    for (const id of this.validTargets) {
+    for (const id of d.paths.keys()) {
       if (!this.cityViews[id].cont.visible || d.sources.includes(id) || id === d.hover?.id) continue;
       const c = w.cities[id];
       const radius=this.cityRadius(c)+9*u;
@@ -1289,7 +1326,7 @@ export class GameScene extends Phaser.Scene {
     const own = c.owner === w.player;
     const canUpgrade = own && this.features.upgrade;
     const pw = 432;
-    const ph = canUpgrade ? 286 : 235;
+    const ph = canUpgrade ? 324 : 271;
     const sp = this.worldToHud(c.x, c.y);
     const px = Phaser.Math.Clamp(sp.x, pw / 2 + 10, W - pw / 2 - 10);
     const r = this.cityRadius(c)*this.mapZoom;
@@ -1313,23 +1350,30 @@ export class GameScene extends Phaser.Scene {
     g.fillStyle(this.colorOf(c.owner)).fillRoundedRect(-185,top+27,6,29,3);
     const tag=label(-149,41,c.wild?'野城':this.nameOf(c.owner),24,'#fff7e6');
     const title=label(-98,41,c.name,32).setOrigin(0,.5);
-    const type=label(189,41,`${this.theme.typeNames[effType]}  Lv.${c.level}`,23,'#48626a').setOrigin(1,.5);
+    const type=label(189,41,`${this.theme.typeNames[effType]}  ${c.level} 级`,23,'#48626a').setOrigin(1,.5);
     if (title.width>160) title.setScale(160/title.width);
     g.fillStyle(0xe5d9c2).fillRect(-190,top+76,380,2);
     const count=label(-190,102,'',25).setOrigin(0,.5);
-    const defense=label(190,102,`城防 ×${t.def}`,23,'#48626a').setOrigin(1,.5);
+    const defense=label(190,102,`城防 ×${w.defOf(c)}`,23,'#48626a').setOrigin(1,.5);
     g.fillStyle(0xe5d9c2).fillRoundedRect(-190,top+123,380,10,5);
     const meter=this.add.graphics();
-    const economy=c.wild ? `独立自守   每秒补兵 ${w.prodOf(c).toFixed(2)}`
-      : c.owner===NEUTRAL ? `中立不产兵   攻下赏 ${t.bounty}${this.theme.gold}`
-      : `每秒 +${Number(w.prodOf(c).toFixed(3))} 兵     +${t.gold} ${this.theme.gold}`;
-    const body=label(0,158,economy,22,'#48626a');
-    cont.add([g,tag,title,type,count,defense,meter,body]);
+    const roles={
+      capital:own?'都城失守即战败，优先增援':'攻破都城即可灭国',
+      pass:'扼守要道 · 升级额外增强城防',
+      granary:'供给军费 · 升级额外增加产金',
+      city:'招募士兵 · 适合向前线增援',
+    };
+    const role=label(0,194,roles[effType],22,effType==='granary'?'#894e16':'#09695b');
+    const body=label(0,158,'',22,'#48626a');
+    const economy=c.wild ? `野城自守   每秒补兵 ${Number(w.prodOf(c).toFixed(3))}`
+      : c.owner===NEUTRAL ? `中立不产兵   攻下赏 ${t.bounty} 金`
+      : `每秒 +${Number(w.prodOf(c).toFixed(3))} 兵     +${w.goldOf(c)} 金`;
+    cont.add([g,tag,title,type,count,defense,meter,body,role]);
     const shield = this.toHud(this.add.zone(px,py,pw,ph).setDepth(130).setInteractive());
     shield.on('pointerdown',(p,x,y,e)=>e.stopPropagation());
-    this.panel = { cont, shield, count, meter, btn:null, cost:null, city:c, owner:c.owner, level:c.level };
+    this.panel = { cont, shield, count, meter, body, economy, btn:null, cost:null, city:c, owner:c.owner, level:c.level };
     if (!canUpgrade) {
-      const hint = text(this,0,top+196,own?'第 2 关解锁城池升级':'',{
+      const hint = text(this,0,top+233,own?'第 2 关解锁城池升级':'',{
         fontSize:'23px',fontStyle:'bold',color:'#994228',
       }).setOrigin(.5);
       cont.add(hint);
@@ -1339,7 +1383,7 @@ export class GameScene extends Phaser.Scene {
     if (canUpgrade) {
       const cost = w.upgradeCost(c);
       const btn = this.toHud(button(this, px, py + ph / 2 - 64, 380, 80, {
-        label: cost === null ? '已满级' : `升至 Lv.${c.level + 1}  ·  ${cost}${this.theme.gold}`,
+        label: cost === null ? '已满级' : `升至 ${c.level + 1} 级  ·  ${cost} 金`,
         sub: cost === null ? '' : '提高产兵速度和驻军上限',
         fontSize: 26, subSize: 20,
         onClick: () => this.doUpgrade(c.id),
@@ -1358,6 +1402,13 @@ export class GameScene extends Phaser.Scene {
     const w=this.world, c=p.city;
     const troops=Math.floor(c.troops), cap=w.capOf(c);
     const reserved=cap-w.reinforcementRoom(c);
+    const burn=Math.max(0,Math.ceil(c.burnUntil-w.time));
+    const protection=Math.ceil(w.protectionLeft(c));
+    const status = burn ? `火攻 · 停产兵 ${burn} 秒${w.goldOf(c)?'   产金正常':''}`
+      : protection ? `援军护城 · 剩余 ${protection} 秒`
+      : reserved>troops ? `援军在途 +${reserved-troops} 兵   预留驻军位置`
+      : reserved>=cap && w.prodOf(c)>0 ? '驻军已满 · 派兵后恢复招募' : p.economy;
+    if (status!==p.body.text) p.body.setText(status).setColor(burn?'#a5352a':'#48626a');
     if (p.troops!==troops || p.reserved!==reserved) {
       p.troops=troops;
       p.reserved=reserved;
@@ -1373,18 +1424,22 @@ export class GameScene extends Phaser.Scene {
       fill(troops,0x107965);
     }
     if (p.hint) {
-      const need = Math.floor(p.city.troops * this.world.typeOf(p.city).def) + 1;
+      const need = Math.floor(c.troops * w.defOf(c) + 1e-6) + 1;
       if (need !== p.need) p.hint.setText(`此刻攻下约需 ${need} 兵`);
       p.need = need;
     }
     if (!p?.btn) return;
-    const ok = p.cost !== null && this.world.faction(this.world.player).gold >= p.cost;
-    if (p.ok === ok) return;
-    p.ok = ok;
+    const missing = p.cost===null ? null : Math.max(0,p.cost-Math.floor(w.faction(w.player).gold));
+    if (p.missing===missing) return;
+    p.missing=missing;
+    const ok=missing===0;
     p.btn.draw(ok ? 'orange' : 'muted');
     if (p.cost !== null) {
       const next={...c,level:c.level+1};
-      p.btn.sub.setText(ok ? `每秒产兵 ${Number(w.prodOf(next).toFixed(3))}   驻军上限 ${w.capOf(next)}` : `${this.theme.gold}不足`);
+      const benefit = w.effectiveType(c)==='granary' ? `每秒产金 ${w.goldOf(next)}`
+        : w.effectiveType(c)==='pass' ? `城防 ×${w.defOf(next)}` : `每秒产兵 ${Number(w.prodOf(next).toFixed(3))}`;
+      p.btn.label.setText(ok ? `升至 ${next.level} 级  ·  ${p.cost} 金` : `升级还差 ${missing} 金`);
+      p.btn.sub.setText(`${benefit}    驻军上限 ${w.capOf(next)}`);
     }
   }
 
@@ -1418,29 +1473,9 @@ export class GameScene extends Phaser.Scene {
     const cd = w.cooldownLeft(w.player, kind);
     if (cd > 0) { this.toast(`${label}冷却中（${Math.ceil(cd)} 秒）`); return; }
     if (this.freeFire || w.faction(w.player).gold >= s.cost) { this.setSkillMode(kind); return; }
-    if (this.canAdFire()) { this.adFire(); return; }
-    this.toast(`${this.theme.gold}不够：${label}需要 ${s.cost}`);
-  }
-
-  // ③ 急用火攻：金不够时看广告换一次免费火攻（每灭一国限一次）
-  canAdFire() {
-    return this.features.fire && this.features.ads && !this.fireAdUsed && !this.freeFire && rewardedAvailable();
-  }
-
-  async adFire() {
-    this.cancelDrag();
-    this.closePanel();
-    this.adBusy = true;
-    const wasPaused = this.paused;
-    this.paused = true;
-    const ok = await showRewarded(this, 'fire');
-    this.paused = wasPaused;
-    this.adBusy = false;
-    if (!this.scene.isActive() || this.ended) return;
-    if (!ok) { this.toast('没看完广告，没有奖励'); return; }
-    this.freeFire = true;
-    this.saveLocalProgress();
-    this.setSkillMode('fire');
+    const income=w.citiesOf(w.player).reduce((n,c)=>n+w.goldOf(c),0);
+    const missing=s.cost-w.faction(w.player).gold;
+    this.toast(`火攻还差 ${Math.ceil(missing)} 金` + (income ? ` · 约 ${Math.ceil(missing/income)} 秒后可用` : ''));
   }
 
   setSkillMode(kind) {
@@ -1460,7 +1495,6 @@ export class GameScene extends Phaser.Scene {
     const free = this.freeFire;
     if (w.castFire(me, c.id, free) && free) {
       this.freeFire = false;
-      this.fireAdUsed = true;
       this.saveLocalProgress();
     }
   }
@@ -1518,7 +1552,8 @@ export class GameScene extends Phaser.Scene {
       this.foesLeft=part(342,'','#ffc353');
       this.chapterBar=this.toHud(this.add.container(0,0,[bg,tag,part(187,this.stageMeta.name,'#fff7e6'),this.foesLeft]).setDepth(101));
     }
-    this.clockText = heading(this.duel?W/2:378,this.duel?20:36,'0:00',this.duel?30:35);
+    const board=this.scrollable && !this.duel;
+    this.clockText = heading(this.duel?W/2:board?389:378,this.duel?20:36,'0:00',this.duel?30:board?32:35);
     const goal=this.duel ? heading(W/2,53,'好友 '+fmtTime(this.duel.seconds),22) : null;
     this.goldText = heading(628,36,'');
     this.mapHint = this.hintLabel('点按地图，放大作战',25).setVisible(false);
@@ -1546,6 +1581,16 @@ export class GameScene extends Phaser.Scene {
       this.skillButtons.fire={btn:primary,cdG,x:143,y:by,w:232,h:88,lastState:''};
     }
     const fixed=[plate.upper,plate.king,plate.coin,name,this.clockText,this.goldText,this.shareG].map(o=>[o,o.y]);
+    if (board) {
+      const title=heading(296,36,'战局',24).setColor('#abdcd0');
+      const zone=this.toHud(this.add.zone(368,46,232,90).setDepth(102).setInteractive({useHandCursor:true}));
+      let held=null;
+      zone.on('pointerdown',p=>{held=p.id;}).on('pointerout',()=>{held=null;}).on('pointerup',p=>{
+        if (!p.wasCanceled && p.id===held) this.openStandings();
+        held=null;
+      });
+      fixed.push([title,36],[zone,46]);
+    }
     if (this.scrollable) fixed.push([this.homeZone,46]);
     if (goal) fixed.push([goal,goal.y]);
     this.placeBattleHud=()=>{
@@ -1585,10 +1630,11 @@ export class GameScene extends Phaser.Scene {
     this.lastSavedTime = this.world.time;
     const snap=this.world.snapshot();
     snap.orderReward=this.orderReward;
-    snap.boosts={freeFire:this.freeFire,fireUsed:this.fireAdUsed,revived:this.reviveUsed};
+    snap.boosts={freeFire:this.freeFire,revived:this.reviveUsed,rewardedThisGame:this.rewardedThisGame};
     const saved=saveCampaign(this.world.player, snap, fallen, this.stageCoins, this.stageId);
     if (!saved && !this.saveFailed) this.toast('存储空间不足或不可用，进度暂未保存',3000);
     this.saveFailed=!saved;
+    if(saved) this.hasCampaign=true;
     return saved;
   }
 
@@ -1606,6 +1652,22 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  openStandings() {
+    if (this.paused || this.modal || this.ended || this.adBusy || this.drag || this.pan || this.pinch) return;
+    this.paused=true;
+    this.resetGesture();
+    this.setSkillMode(null);
+    this.toastObj?.destroy();
+    cue('tap');
+    this.pauseDialog=this.modal=showStandings(this,capital=>{
+      this.resumeBattle();
+      if (!capital) return;
+      this.setMapZoom(this.battleZoom(),capital);
+      this.fxRing(capital.x,capital.y,0xffe681);
+      this.toast(this.nameOf(capital.owner)+'国都城 · '+capital.name);
+    });
+  }
+
   openPause() {
     if (this.ended || this.modal || this.adBusy) return;
     this.paused = true;
@@ -1614,13 +1676,12 @@ export class GameScene extends Phaser.Scene {
     this.setSkillMode(null);
     const hasSave = this.features.save;
     const restart = () => {
-      if (!hasSave) { this.scene.restart({ stageId: this.stageId, player: this.playerId, duel:this.duel }); return; }
       this.modal.destroy();
       this.modal = showModal(this, {
         title: '重新开始？', tone: 'red',
-        lines: [`${this.stageMeta.name}从头打起，当前进度会被覆盖。`],
+        lines: [`将从头挑战「${this.stageMeta.name}」`,hasSave?'本局存档将被覆盖。':'当前对局进度将丢失。'],
         buttons: [
-          { label: '确认重新开始', variant: 'danger', onClick: () => this.scene.restart({ stageId: this.stageId, player: this.playerId }) },
+          { label: '确认重新开始', variant: 'danger', onClick: () => this.scene.restart({ stageId: this.stageId, player: this.playerId, duel:this.duel }) },
           ['取消', () => { this.modal.destroy(); this.modal = null; this.openPause(); }],
         ],
       });
@@ -1631,13 +1692,25 @@ export class GameScene extends Phaser.Scene {
         this.toast(this.saveLocalProgress() ? '已保存到本地' : '保存失败，请检查本机存储空间');
       }]);
       const existing = loadCampaign();
-      if (existing && existing.stageId === this.stageId && existing.player === this.playerId) {
+      if (this.hasCampaign && existing && existing.stageId === this.stageId && existing.player === this.playerId) {
         buttons.push(['读取本地存档', () => this.scene.restart({ stageId: this.stageId, player: this.playerId, resume: true })]);
       }
     }
     buttons.push(['重新开始本关', restart]);
     buttons.push(['返回首页', () => {
-      if (hasSave) this.saveLocalProgress();
+      if (hasSave && !this.saveLocalProgress()) {
+        this.toastObj?.destroy();
+        this.modal.destroy();
+        this.modal=showModal(this,{
+          title:'进度未保存',tone:'red',
+          lines:['本机存档写入失败','离开会丢失未保存的进度。'],
+          buttons:[
+            {label:'留在战场',primary:true,onClick:()=>this.resumeBattle()},
+            {label:'仍然离开',variant:'danger',onClick:()=>this.scene.start('Menu')},
+          ],
+        });
+        return;
+      }
       this.scene.start('Menu');
     }]);
     this.pauseDialog = this.modal = showModal(this, {
@@ -1720,17 +1793,15 @@ export class GameScene extends Phaser.Scene {
         const cd = w.cooldownLeft(w.player, kind);
         const s = SKILLS[kind];
         const afford = me.gold >= s.cost || this.freeFire;
-        let state = cd > 0 ? `cd${Math.ceil(cd)}:${Math.round((cd / s.cooldown) * 40)}` : afford ? 'ready' : 'poor';
-        if (state === 'poor' && this.canAdFire()) state = 'ad';
+        const state = cd > 0 ? `cd${Math.ceil(cd)}:${Math.round((cd / s.cooldown) * 40)}` : afford ? 'ready' : 'poor';
         if (state === b.lastState) continue;
         b.lastState = state;
         b.cdG.clear();
         const choosing=this.skillMode===kind;
-        const ad=state==='ad';
-        const locked = cd>0 || (!afford&&!ad);
+        const locked = cd>0 || !afford;
         // 选城提示放在原按钮内，保留底部城池的视野。
         const caption=choosing ? '点城火攻' : cd>0 ? Math.ceil(cd)+' 秒' :
-          this.freeFire ? '免费火攻' : ad ? '看广告火攻' : `火攻 ${s.cost}金`;
+          this.freeFire ? '免费火攻' : `火攻 ${s.cost}金`;
         b.btn.label.setText(caption).setY(choosing ? -13 : cd>0 ? -8 : 0);
         b.btn.sub.setVisible(choosing);
         b.btn.draw(choosing ? 'danger' : locked ? 'muted' : 'orange');
@@ -1768,7 +1839,7 @@ export class GameScene extends Phaser.Scene {
           this.battleFx.play(e);
           if (e.to===w.player) {
             this.advanceHint('capture');
-            const order = recordConquest();
+            const order = !this.duel && recordConquest();
             if (order) progress = order;
             if (order?.done) this.orderReward += order.reward;
           }
@@ -1776,7 +1847,7 @@ export class GameScene extends Phaser.Scene {
         case 'fall':
           repaint = true;
           this.fxFall(e);
-          if (e.by === w.player) kills.push(e.faction);
+          if (!this.duel && e.by === w.player) kills.push(e.faction);
           break;
         case 'send':
         case 'reinforce': this.battleFx.play(e); break;
@@ -1796,13 +1867,11 @@ export class GameScene extends Phaser.Scene {
         default: break;
       }
     }
-    if (repaint) this.painter.paint();
+    if (repaint) this.painter.territoriesChanged();
     const gain = COINS.perKill * kills.length;
     if (gain) {
       addCoins(gain);
       this.stageCoins += gain;
-      this.fireAdUsed = false;
-      this.reviveUsed = false;
     }
     if (repaint && this.features.save && !w.result) this.saveLocalProgress(kills[kills.length-1]);
     if (w.result || (!gain && !progress)) return;
@@ -1871,6 +1940,22 @@ export class GameScene extends Phaser.Scene {
     this.hintObjs = [];
   }
 
+  highlightGoal(city) {
+    const r=this.cityRadius(city)+20;
+    const halo=this.toWorld(this.add.graphics().setPosition(city.x,city.y).setDepth(19));
+    halo.lineStyle(10,0x0d6957).strokeCircle(0,0,r);
+    halo.lineStyle(5,0xffee98).strokeCircle(0,0,r);
+    const y=city.y-r-(this.world.isCapital(city)?29:17);
+    const arrow=this.toWorld(this.add.graphics().setPosition(city.x,y).setDepth(49));
+    arrow.fillStyle(0x16424c).fillTriangle(-24,-20,24,-20,0,6);
+    arrow.fillStyle(0xffcc54).fillTriangle(-15,-16,15,-16,0,0);
+    this.hintObjs.push(halo,arrow);
+    if (!globalThis.window?.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      this.tweens.add({targets:halo,scale:1.13,alpha:.66,duration:680,yoyo:true,repeat:-1,ease:'Sine.inOut'});
+      this.tweens.add({targets:arrow,y:y-10,duration:460,yoyo:true,repeat:-1,ease:'Sine.inOut'});
+    }
+  }
+
   nextHint() {
     this.clearHint();
     this.hintIdx++;
@@ -1884,6 +1969,7 @@ export class GameScene extends Phaser.Scene {
         this.nextHint();
         return;
       }
+      this.highlightGoal(b);
       const g = this.toWorld(this.add.graphics().setDepth(50));
       const inset = v => this.cityRadius(v)+this.cityViews[v.id].cont.scaleX*31;
       for (let i=1;i<route.length;i++) {
@@ -1903,10 +1989,17 @@ export class GameScene extends Phaser.Scene {
           o.setPosition(from.x+(to.x-from.x)*t,from.y+(to.y-from.y)*t);
         }
       });
-      const label = this.tutorialLabel = this.hintLabel(h.text);
+      const label = this.tutorialLabel = this.hintLabel(h.text,27,true);
       this.hintObjs.push(g, hand, label);
       this.hintWait = 'send';
-      if (h.kind==='link') this.time.delayedCall(10000,()=>this.advanceHint('send'));
+    } else if (h.kind === 'goal') {
+      const city=w.city(h.city);
+      if (!city || city.owner===w.player) return;
+      this.highlightGoal(city);
+      const access=w.adj[city.id].some(({to})=>w.cities[to].owner===w.player);
+      this.tutorialLabel=this.hintLabel(access?h.text:'先拿下邻城，再合攻中山国都城灵寿',27,true);
+      this.hintObjs.push(this.tutorialLabel);
+      this.time.delayedCall(7000,()=>this.clearHint());
     } else if (h.kind === 'tap') {
       this.pendingTap = h;
       this.hintWait = null;
@@ -1918,6 +2011,15 @@ export class GameScene extends Phaser.Scene {
 
   tickHints() {
     this.tutorialLabel?.setVisible(!this.drag && !this.toastObj && !this.victoryNotice && !this.mapHint.visible);
+    // 进攻被击退或在途中溃散后恢复示范，不让新手无限等待占城事件。
+    if (this.hintWait==='capture' && !this.ended && !this.paused) {
+      const w=this.world;
+      if (!w.armies.some(a=>!a.dead && a.owner===w.player && w.cities[a.target].owner!==w.player)) {
+        this.toast('这次没攻下，可连过友城增加兵力',1800);
+        this.hintIdx--;
+        this.nextHint();
+      }
+    }
     const h = this.pendingTap;
     if (!h) return;
     const w = this.world;
@@ -1933,25 +2035,33 @@ export class GameScene extends Phaser.Scene {
     this.time.delayedCall(10000, () => this.advanceHint('tap'));
   }
 
-  hintLabel(s,size=28) {
+  hintLabel(s,size=28,step=false) {
     const t=text(this,0,0,s,{fontSize:size+'px',fontStyle:'bold',color:'#fff7e6',resolution:2}).setOrigin(.5);
-    t.setScale(Math.min(1,586/t.width));
-    const g=this.add.graphics(), w=t.displayWidth+60;
+    const margin=step?91:0;
+    t.setX(margin/2).setScale(Math.min(1,(586-margin)/t.width));
+    const g=this.add.graphics(), w=t.displayWidth+60+margin;
     g.fillStyle(0x153743,.18).fillRoundedRect(-w/2,-27,w,64,18);
     g.fillStyle(0x153743,.96).fillRoundedRect(-w/2,-32,w,64,18);
-    return this.toHud(this.add.container(W/2,this.hudTop+62,[g,t]).setDepth(120));
+    const tip=this.toHud(this.add.container(W/2,this.hudTop+62,[g,t]).setDepth(120));
+    if (step) {
+      g.lineStyle(2,0x63918f).lineBetween(98-w/2,-16,98-w/2,16);
+      tip.add(text(this,51-w/2,0,(this.hintIdx+1)+' / '+this.hints.length,{
+        fontSize:'25px',fontStyle:'bold',color:'#ffcf6c',resolution:2,
+      }).setOrigin(.5));
+    }
+    return tip;
   }
 
   advanceHint(kind) {
     if (this.hintWait !== kind) return;
     this.hintWait = null;
     this.clearHint();
-    // 第一支部队拿下据点后，才有可串联的第三座城。
-    if (kind==='send' && this.hints[this.hintIdx]?.kind==='drag') {
+    // 实际拿下据点后再显示下一步。行军中，通向下一座城的路可能还没打通。
+    if (kind==='send') {
       this.hintWait = 'capture';
       return;
     }
-    this.time.delayedCall(kind==='capture' ? 2100 : kind==='send' ? 1500 : 400, () => this.nextHint());
+    this.time.delayedCall(kind==='capture' ? 1900 : 400, () => this.nextHint());
   }
 
   // ---------- 结算 ----------
@@ -1971,25 +2081,26 @@ export class GameScene extends Phaser.Scene {
     this.modal?.destroy();
     this.modal = null;
     this.buzz('heavy');
-    if (!this.countedGame) {
+    if (!this.duel && !this.countedGame) {
       this.countedGame = true;
       updateProfile((p) => { p.games += 1; });
     }
     const me = this.world.player;
-    if (result === 'lose' && this.features.save) markCampaignDefeated(this.stageId, me);
+    if (result === 'lose' && this.hasCampaign) markCampaignDefeated(this.stageId, me);
     if (result === 'win' && !this.duel) {
       this.finishTime=recordBestTime(this.stageId, this.world.time);
       if (this.stageId === 'stage4') {
-        const first = !loadCleared().has(`unify:${me}`);
-        const before = unifiedCount();
+        const cleared = loadCleared();
+        const first = !cleared.has(`unify:${me}`);
+        const before = unifiedCount(cleared);
         markCleared(`unify:${me}`);
         addCoins(COINS.unify);
         this.stageCoins += COINS.unify;
         const flag = exclusiveFlagOf(me);
         const trophy = skinDef('tally');
         if (first && flag) this.unlocks.push(flag);
-        if (before < trophy.unify && unifiedCount() >= trophy.unify) this.unlocks.push(trophy);
-        clearCampaign();
+        if (first && before + 1 === trophy.unify) this.unlocks.push(trophy);
+        if (first) this.openedKingdoms = OTHER_KINGDOMS.filter(k=>k.unlockAt===before+1 && k.id!==me && !cleared.has('unify:'+k.id));
       } else {
         const first = !loadCleared().has(this.stageId);
         markCleared(this.stageId);
@@ -1998,26 +2109,33 @@ export class GameScene extends Phaser.Scene {
           this.stageCoins += COINS.stageFirst;
           this.firstClearCoins = COINS.stageFirst;
         }
-        if (this.features.save) clearCampaign();
       }
+      if (this.hasCampaign) this.campaignClearFailed=!clearCampaign();
     }
     this.time.delayedCall(900, () => this.showResult(result));
   }
 
-  async leave(go) {
-    if (this.leaving) return;
+  async leave(go, returningHome = false) {
+    if (this.leaving || this.adBusy) return;
     this.leaving = true;
-    if (this.features.ads) await maybeInterstitial(this);
+    const world = this.world;
+    if (returningHome && this.features.ads && world.result==='win') await maybeInterstitial(this, { returningHome });
+    if (world !== this.world || !this.scene.isActive()) return;
     go();
   }
 
   async revive() {
-    if (this.adBusy || this.reviveUsed) return;
+    if (this.leaving || this.adBusy || this.reviveUsed || this.world.result!=='lose') return;
+    const w = this.world;
     this.adBusy = true;
     const ok = await showRewarded(this, 'revive');
+    if (w !== this.world || !this.scene.isActive()) return;
     this.adBusy = false;
-    if (!ok) { this.toast('没看完广告，没有援军'); return; }
-    const w = this.world;
+    if (!ok) {
+      if (!rewardedAvailable()) { this.resultShown=false; this.showResult('lose'); }
+      this.toast('广告未完成，仍可免费重试');
+      return;
+    }
     if (!w.revive(w.player)) return;
     this.reviveUsed = true;
     this.modal?.destroy();
@@ -2035,11 +2153,17 @@ export class GameScene extends Phaser.Scene {
   }
 
   async doubleCoins() {
-    if (this.adBusy || this.doubled) return;
+    if (this.leaving || this.adBusy || this.doubled || this.world.result!=='win') return;
+    const w = this.world;
     this.adBusy = true;
     const ok = await showRewarded(this, 'double');
+    if (w !== this.world || !this.scene.isActive()) return;
     this.adBusy = false;
-    if (!ok) { this.toast('没看完广告，没有奖励'); return; }
+    if (!ok) {
+      if (!rewardedAvailable()) { this.resultShown=false; this.showResult('win'); }
+      this.toast('广告未完成，已保留原奖励');
+      return;
+    }
     this.doubled = true;
     addCoins(this.stageCoins);
     this.resultShown = false;
@@ -2084,6 +2208,8 @@ export class GameScene extends Phaser.Scene {
     const totalCoins = this.stageCoins * (this.doubled ? 2 : 1);
     const stats = [['用时',fmtTime(w.time)],['攻占城池',w.stats.captured],['失守城池',w.stats.lost]];
     const lines = [];
+    if (hasPendingProgress()) lines.push('本机存储异常，部分进度仅本次有效');
+    if (this.campaignClearFailed) lines.push('本局旧存档未能清除');
     if (this.duel) {
       lines.push('好友用时 '+fmtTime(this.duel.seconds)+' · '+this.stageMeta.name);
       if (win) lines.push(duelVerdict(this.duel.seconds,w.time));
@@ -2100,7 +2226,8 @@ export class GameScene extends Phaser.Scene {
     }
     const earnings=totalCoins + this.orderReward;
     const sources=[this.firstClearCoins?'首通':'',this.doubled?'战利翻倍':'',this.orderReward?'军令 +'+this.orderReward:''].filter(Boolean);
-    if (!dailyOrder().done) lines.push(this.orderSummary());
+    if (this.openedKingdoms.length) lines.push('新解锁  '+this.openedKingdoms.map(k=>k.name).join('、'));
+    else if (!this.duel && !dailyOrder().done) lines.push(this.orderSummary());
 
     const btns = [];
     if (this.duel) {
@@ -2110,9 +2237,6 @@ export class GameScene extends Phaser.Scene {
     } else if (win) {
       if (this.firstClearCoins && this.stageMeta.nextUnlockDesc) lines.push(this.stageMeta.nextUnlockDesc);
 
-      if (this.features.ads && rewardedAvailable() && !this.doubled && this.stageCoins > 0) {
-        btns.push({ label: '看广告：刀币翻倍', ad: true, onClick: () => this.doubleCoins() });
-      }
       if (this.stageId === 'stage1' || this.stageId === 'stage2') {
         const nextId = `stage${this.stageMeta.num + 1}`;
         btns.push({ label: `下一关 · ${stageById(nextId).name}`, primary: true, onClick: () => this.leave(() => {
@@ -2122,21 +2246,25 @@ export class GameScene extends Phaser.Scene {
       } else if (this.stageId === 'stage3') {
         btns.push({ label: '去选国 · 列国争霸', primary: true, onClick: () => this.leave(() => this.scene.start('Pick', { back: 'Menu' })) });
       } else {
-        btns.push({ label: '换一国再来', primary: true, onClick: () => this.leave(() => this.scene.start('Pick', { back: 'Menu' })) });
+        const pick=this.openedKingdoms[0]?.id;
+        btns.push({ label: pick ? '试试新国家' : '换一国再来', primary: true, onClick: () => this.leave(() => this.scene.start('Pick', { back:'Menu', pick })) });
+      }
+      if (this.features.ads && rewardedAvailable() && !this.doubled && this.stageCoins > 0) {
+        btns.push({ label: `看广告再领 ${this.stageCoins} 刀币`, ad: true, onClick: () => this.doubleCoins() });
       }
       btns.push({label:'晒战报 · 邀好友',variant:'jade',onClick:()=>showBattleCard(this)});
-      btns.push(['返回首页', () => this.leave(() => this.scene.start('Menu'))]);
+      btns.push(['返回首页', () => this.leave(() => this.scene.start('Menu'), true)]);
     } else {
-      if (this.features.ads && rewardedAvailable() && !this.reviveUsed) {
-        btns.push({ label: `看广告复活 · 保护 ${ADS.reviveProtection} 秒`, ad: true, onClick: () => this.revive() });
-      }
-      const save = this.features.save ? loadCampaign() : null;
+      const save = this.hasCampaign ? loadCampaign() : null;
       if (save && save.stageId === this.stageId && save.player === me && (save.fallen || save.snap?.time > 0)) {
         const label = `继续战斗 · 回到 ${fmtTime(save.snap.time)}`;
         lines.push(`续战后都城有 ${ADS.retryProtection} 秒保护`);
-        btns.push([label, () => this.scene.restart({ stageId: this.stageId, player: me, resume: true, retry: true })]);
+        btns.push({label,primary:true,onClick:()=>this.scene.restart({stageId:this.stageId,player:me,resume:true,retry:true})});
       } else {
-        btns.push(['重新开始本关', () => this.leave(() => this.scene.restart({ stageId: this.stageId, player: me }))]);
+        btns.push({label:'重新开始本关',primary:true,onClick:()=>this.leave(()=>this.scene.restart({stageId:this.stageId,player:me}))});
+      }
+      if (this.features.ads && rewardedAvailable() && !this.reviveUsed) {
+        btns.push({ label: `看广告复活 · 保护 ${ADS.reviveProtection} 秒`, ad: true, onClick: () => this.revive() });
       }
       if (this.stageId === 'stage4') {
         btns.push(['重新选国', () => this.leave(() => this.scene.start('Pick', { back: 'Menu' }))]);
@@ -2147,10 +2275,6 @@ export class GameScene extends Phaser.Scene {
     const title = !win ? '此战惜败' : this.duel ?
       (Math.floor(w.time)<this.duel.seconds ? '挑战成功' : '战场告捷')
       : this.stageId === 'stage4' ? this.theme.win : '大获全胜';
-    if (!win && !this.duel) {
-      const retry=btns.findIndex(b=>Array.isArray(b));
-      if (retry>=0) btns[retry]={ label:btns[retry][0], onClick:btns[retry][1], primary:true };
-    }
     this.modal = showModal(this, { title, tone: win ? 'gold' : 'red', result:win?'win':'lose', stats, lines, buttons:btns,
       earnings, rewardDetail:sources.join(' · '), unlocks:this.unlockRows() });
   }

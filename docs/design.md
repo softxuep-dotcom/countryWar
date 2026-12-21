@@ -1,4 +1,8 @@
-# 《列国》（暂名）原型 v0.2 设计说明
+# 《列国》设计记录
+
+当前主线有 4 关，列国争霸使用 18 国、51 城地图。现行规则见[界面与交互](screens.md)及[列国争霸平衡记录](balance.md)。以下保留原型时期的设计讨论。
+
+## 原型 v0.2 设计说明
 
 2026-12-09。参考 Poki 上 Country Balls World War 的“拖线派兵抢地盘”玩法（这一玩法源自 Galcon、State.io 一系），做我们自己的版本。
 代码在仓库根目录 `E:\game\countryWar\countryWar`，用 Phaser 4.2 + Vite 7，竖屏 720×1280。

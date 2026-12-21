@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { menuIcon } from '../ui/menuIcons.js';
-import { KINGDOMS, kingdom, stageById } from '../data/levels.js';
-import { dailyOrder,loadCleared,loadCampaign,loadProfile,isStageUnlocked,clearedStageCount,nextPlayableStage } from '../save.js';
+import { ALL_KINGDOMS, kingdom, stageById } from '../data/levels.js';
+import { dailyOrder,loadCleared,loadCampaign,loadProfile,isStageUnlocked,clearedStageCount,nextPlayableStage,unifiedCount,isKingdomUnlocked } from '../save.js';
 import { creamPanel,button,coinBadge,toast,attachUnlockCorner } from '../ui/widgets.js';
 import { backdrop,crest,label,mascot,sparkles,tap,tint } from '../ui/lobbyArt.js';
 import { flagDef } from '../data/cosmetics.js';
@@ -37,7 +37,8 @@ export class MenuScene extends Phaser.Scene {
     const openShop=()=>this.scene.start('Shop',{back:'Menu'});
     const openStage=()=>this.scene.start('Stage');
     const unlocked=isStageUnlocked('stage4',cleared);
-    const unified=KINGDOMS.filter(k=>cleared.has('unify:'+k.id)).length;
+    const unified=unifiedCount(cleared);
+    const playable=ALL_KINGDOMS.filter(k=>isKingdomUnlocked(k.id,cleared)).length;
 
     const settings=button(this,101,84,140,64,{label:'设置',fontSize:27,variant:'ink',onClick:()=>openSettings(this)});
     settings.container.add(menuIcon(this,'gear').setX(-39));
@@ -78,7 +79,7 @@ export class MenuScene extends Phaser.Scene {
     this.showOrder(dailyOrder());
 
     let title=done===4?'再战天下':done?'继续闯关':'踏上征程';
-    let sub=done===4?'七国专属旗   '+unified+'/7':'第 '+next.num+' 关   '+next.name;
+    let sub=done===4?'列国专属旗   '+unified+' / '+ALL_KINGDOMS.length:'第 '+next.num+' 关   '+next.name;
     let action=()=>{
       if(next.num===4) return this.scene.start('Pick',{back:'Menu'});
       if(next.level.features.ads) return this.scene.start('Stage',{pick:next.id});
@@ -111,7 +112,7 @@ export class MenuScene extends Phaser.Scene {
     const goPick=()=>unlocked?this.scene.start('Pick',{back:'Menu'}):toast(this,'通关「中原逐鹿」后解锁',1600,762);
     const entries=[
       ['map','选关','已通关 '+done+' / 4',openStage],
-      ['city','列国争霸',unlocked?'一统 '+unified+' / 7 国':'第 3 关后解锁',goPick],
+      ['city','列国争霸',unlocked?'可选 '+playable+' / '+ALL_KINGDOMS.length+' 国':'第 3 关后解锁',goPick],
       ['chest','府库','皮肤与国旗',openShop],
     ];
     entries.forEach(([icon,caption,hint,action],i)=>{

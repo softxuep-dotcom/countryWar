@@ -1,7 +1,7 @@
 import { VERSION } from '../config.js';
 import { Platform } from '../platform.js';
-import { loadProfile, updateProfile, clearAll } from '../save.js';
-import { showModal } from './widgets.js';
+import { loadProfile, updateProfile, clearAll, hasPendingProgress } from '../save.js';
+import { showModal, toast } from './widgets.js';
 import { cue, setAudioOptions } from '../audio.js';
 
 export function feedbackSwitches(scene) {
@@ -10,6 +10,7 @@ export function feedbackSwitches(scene) {
     label, enabled:p[key],
     toggle(enabled) {
       const next = updateProfile(profile=>{ profile[key]=enabled; });
+      if (hasPendingProgress()) toast(scene,'本机存储异常，部分设置仅本次有效',2400,160);
       if (key==='vibrate') {
         scene.vibrateOn=enabled;
         if (enabled) Platform.vibrate('light');
@@ -37,13 +38,14 @@ export function openSettings(scene) {
   modal = showModal(scene,{
     title:'设置', width:610,
     switches:feedbackSwitches(scene),
-    lines:['列国  ·  v'+VERSION],
+    lines:['列国  ·  v'+VERSION,...(hasPendingProgress()?['本机存储异常，部分进度仅本次有效']:[])],
     buttons:[
       ['游戏说明',()=>sub('游戏说明',[
         '从己方城池拖向敌城，松手出兵。\n途中经过多座友城，可合力进攻。',
         '拖到友城即可增援。\n敌军逼近时，优先守住都城。',
-        '攻破敌方都城即可灭国。\n敌国其余城池会变成野城。',
-        '用战场金币升级城池、发动火攻。\n刀币仅限游戏内使用，可到府库换装。',
+        '攻破敌都即可灭国。城池适合募兵，\n升级粮仓多产金，升级关隘增强城防。',
+        '用战场金币升级城池、发动火攻。\n刀币可到府库换装。',
+        '列国争霸从七雄起步。\n用不同国家一统，解锁新国家和专属旗。',
       ])],
       ['隐私说明',()=>sub('隐私说明',[
         '战役、刀币、装扮和偏好保存在本机。\n清除本地数据后，这些进度无法恢复。',
@@ -59,7 +61,10 @@ export function openSettings(scene) {
           lines:['本机的刀币、装扮、战役和通关记录\n将全部删除，无法恢复。'],
           buttons:[
             {label:'保留进度',primary:true,onClick:reopen},
-            {label:'确认清除',variant:'danger',onClick:()=>{clearAll();scene.scene.start('Boot');}},
+            {label:'确认清除',variant:'danger',onClick:()=>{
+              if (clearAll()) scene.scene.start('Boot');
+              else toast(scene,'部分记录无法清除，请检查本机存储',2600,205);
+            }},
           ],
         });
       }},

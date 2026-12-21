@@ -41,14 +41,15 @@ export function historicalMap(base) {
 
 
 export const EXTRA_STATES = [
-  { id: 'yue', name: '越', color: 0x119b95 },
+  // 越背靠海岸，吴仓收入稳定。放慢 AI 升城频率，玩家仍可自由升级。
+  { id: 'yue', name: '越', color: 0x119b95, ai: { econ: 0.22 } },
   { id: 'ba', name: '巴', color: 0x995ccc },
   { id: 'shu', name: '蜀', color: 0x458ac5 },
   { id: 'wey', name: '卫', color: 0xe65663 },
   { id: 'zou', name: '邹', color: 0x448c76 },
   { id: 'teng', name: '滕', color: 0x6564bd },
   { id: 'yiqu', name: '义渠', color: 0xd87195 },
-].map(f => ({ ...f, ai: { preset: 'normal' } }));
+].map(f => ({ ...f, ai: { preset: 'normal', ...f.ai } }));
 
 // 群雄剧本。旧图的 ba 是成都，给新剧本的成都单独命名。
 export function expandedMap(base) {
@@ -59,9 +60,11 @@ export function expandedMap(base) {
   Object.assign(byId.qufu, { x: 1063, y: 723 });
   Object.assign(byId.ju, { x: 1205, y: 717 });
   byId.wu.owner = 'yue';
+  // 越保留吴仓，楚据故鄣关，宋在彭城设防。开局先争江东，避免越独占东南三城。
+  // 旧档按城池下标保存行军路线，保留原顺序和路网。
   const additions = [
-    ['kuaiji', '会稽', 1300, 1480, 'yue', 'capital'],
-    ['guzhang', '故鄣', 1150, 1370, 'yue', 'city'],
+    ['kuaiji', '会稽', 1300, 1480, 'yue', 'capital', 22],
+    ['guzhang', '故鄣', 1150, 1370, 'chu', 'pass'],
     ['jiangzhou', '江州', 345, 1550, 'ba', 'capital'],
     ['yufu', '鱼复', 425, 1360, 'ba', 'pass'],
     ['langzhong', '阆中', 280, 1350, 'ba', 'city'],
@@ -71,13 +74,13 @@ export function expandedMap(base) {
     ['teng', '滕', 1132, 967, 'teng', 'capital'],
     ['yiqu', '义渠', 225, 655, 'yiqu', 'capital'],
     ['yuzhi', '郁郅', 157, 493, 'yiqu', 'city'],
-    ['pengcheng', '彭城', 1194, 1069, 'song', 'city'],
+    ['pengcheng', '彭城', 1194, 1069, 'song', 'city', 16],
     ['jiangling', '江陵', 610, 1507, 'chu', 'granary'],
     ['changsha', '长沙', 702, 1716, 'chu', 'city'],
     ['yuzhang', '豫章', 976, 1577, 'chu', 'city'],
   ];
-  for (const [id, name, x, y, owner, type] of additions) {
-    cities.push({ id, name, x, y, owner, type, troops: type === 'capital' ? 26 : 12 });
+  for (const [id, name, x, y, owner, type, troops = type === 'capital' ? 26 : 12] of additions) {
+    cities.push({ id, name, x, y, owner, type, troops });
   }
   const removed = new Set(['longxi-shangjun','ba-wan','ba-ying','hanzhong-ba','ying-wu','ju-shouchun','qufu-shangqiu','ju-tao']);
   const roads = base.roads.filter(pair => !removed.has(pair.join('-')));

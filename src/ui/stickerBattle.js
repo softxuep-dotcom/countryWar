@@ -283,13 +283,15 @@ export function mapClouds(scene,w,h) {
 }
 
 export function stickerFrame(scene,height) {
-  const top=art(scene,'top'+(scene.duel?'-duel':''),720,113,c=>{
+  const top=art(scene,'top'+(scene.duel?'-duel':scene.scrollable?'-map':''),720,113,c=>{
     c.fillStyle=sea;
     c.fillRect(0,0,720,96);
     c.fillStyle='rgba(24,39,41,.15)';
     c.fillRect(0,96,720,4);
     for (const x of [248,486]) path(c,[[x,21],[x,51]],null,'#40616a',2);
-    if (!scene.duel) {
+    if (!scene.duel && scene.scrollable) {
+      path(c,[[450,31],[459,41],[468,31]],null,'#a9cec5',4);
+    } else if (!scene.duel) {
       oval(c,301,36,14,14,null,'#a9cec5',3);
       path(c,[[301,28],[301,36],[307,39]],null,'#a9cec5',3);
     }

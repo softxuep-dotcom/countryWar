@@ -14,8 +14,8 @@ export const HUD_BOTTOM = 1120;
 export const CITY_TYPES = {
   capital: { prod: 1.0, cap: 60, def: 1.5, gold: 0.6, radius: 34, bounty: 40, value: 3.0 },
   city: { prod: 0.6, cap: 40, def: 1.0, gold: 0.25, radius: 28, bounty: 8, value: 1.2 },
-  pass: { prod: 0.3, cap: 50, def: 1.6, gold: 0.1, radius: 28, bounty: 8, value: 1.0 },
-  granary: { prod: 0.35, cap: 30, def: 1.0, gold: 0.8, radius: 28, bounty: 12, value: 1.5 },
+  pass: { prod: 0.3, cap: 50, def: 1.6, defPerLevel: 0.1, gold: 0.1, radius: 28, bounty: 8, value: 1.0 },
+  granary: { prod: 0.35, cap: 30, def: 1.0, gold: 0.8, goldPerLevel: 0.2, radius: 28, bounty: 12, value: 1.5 },
 };
 
 // 城池等级倍率（下标 = 等级）
@@ -41,7 +41,7 @@ export const VERSION = '0.4.0';
 // 局外货币“刀币”（v0.4 闯关制）
 export const COINS = {
   perKill: 20, // 每灭一国
-  unify: 100, // 七国争霸一统额外奖励
+  unify: 100, // 列国争霸一统额外奖励
   stageFirst: 100, // 第 1–3 关首次通关奖励
   tutorialFirst: 100,
 };
@@ -53,6 +53,6 @@ export const ADS = {
   reviveProtection: 12, // 援军收复的城池免受攻城和火攻（游戏内秒）
   retryProtection: 6, // 战败后从存档再战，仅保护都城
   adsToUnlock: 3, // ⑥ 看几次广告解锁一件
-  interstitialGapMs: 180000, // ④ 两次插屏至少间隔 3 分钟
-  interstitialMinGames: 2, // ④ 打完前两局不放插屏
+  interstitialGapMs: 300000, // ④ 两次插屏至少间隔 5 分钟
+  interstitialMinGames: 3, // ④ 前三局不放插屏
 };

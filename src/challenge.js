@@ -3,7 +3,7 @@ import { kingdom, stageById } from './data/levels.js';
 // 邀约只携带关卡、阵营和目标秒数，绝不接受存档、奖励或任意文案。
 export function parseDuel(value) {
   if (typeof value !== 'string') return null;
-  const match = /^stage([1-4])\.([a-z]{2,5})\.([1-9]\d{0,4})$/.exec(value);
+  const match = /^stage([1-4])\.([a-z]{2,9})\.([1-9]\d{0,4})$/.exec(value);
   if (!match) return null;
   const [, num, player, time] = match;
   const stageId = 'stage' + num;

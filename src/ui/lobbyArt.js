@@ -8,8 +8,8 @@ import { loadProfile } from '../save.js';
 import { cue } from '../audio.js';
 import { rewardedAvailable, showRewarded } from './ads.js';
 
-const colors = { qin:0x627fdd, chu:0xff5e5b, yan:0x36caff, zhao:0xff9428, qi:0x49e890, wei:0xbc80f9, han:0xffda2c };
-export const tint = k => colors[k.id] ?? k.color;
+import { tint } from '../data/themes.js';
+export { tint };
 const ink = '#0e303d';
 
 export function label(scene,x,y,value,size,fill='#fffef4',outline=ink) {
@@ -33,7 +33,8 @@ export function tap(scene, target, x,y,w,h, action) {
   }).on('pointerout',p=>{ if(pressed===p.id) reset(); }).on('pointerup',p=>{
     if(pressed !== p.id) return;
     reset();
-    if(!p.wasCanceled) { cue('tap'); action(); }
+    const moved=Math.hypot(p.x-p.downX,p.y-p.downY)/scene.cameras.main.zoom;
+    if(!p.wasCanceled && moved<30) { cue('tap'); action(); }
   });
   return zone;
 }
@@ -135,37 +136,54 @@ export function crest(scene,x,y) {
   return scene.add.image(x,y,key).setDisplaySize(538,274);
 }
 
-// Shared deployment controls. Keep the reward attached to this launch only.
-export function deploy(scene,{y,ad,adX=W/2,adWidth=482,warning,onStart,objects=[],depth=0}) {
-  let busy=false, bonus=0;
+// 援兵只沿着本次备战和换装页面传递。取消覆盖保留援兵，正式出征时消耗。
+export function deploy(scene,{y,ad,adX=W/2,adWidth=482,warning,onStart,objects=[],depth=0,deployment={}}) {
+  let busy=false;
+  const start=()=>{
+    const bonus=ad && deployment.reinforced ? ADS.startBonus : 0;
+    deployment.reinforced=false;
+    onStart(bonus,!!deployment.rewardedThisGame);
+  };
   const add=o=>{objects.push(o.setDepth(depth));return o;};
-  if(ad && rewardedAvailable()) {
+  if(ad && (deployment.reinforced || rewardedAvailable())) {
+    const showReinforced=()=>{
+      b.label.setText('都城已增援 +'+ADS.startBonus);
+      b.draw('jade');
+    };
     const b=add(button(scene,adX,y-174,adWidth,74,{label:'看广告领 '+ADS.startBonus+' 名援兵',fontSize:28,variant:'teal',
       onClick:async()=>{
-        if(busy||bonus) return;
+        if(busy||deployment.reinforced) return;
         busy=true;
+        deployment.rewardedThisGame=true;
         const ok=await showRewarded(scene,'start');
         busy=false;
         if(!b.label.scene) return;
-        if(!ok){toast(scene,'完整观看后才能获得援兵');return;}
-        bonus=ADS.startBonus;
-        b.label.setText('都城已增援 +'+bonus);
-        b.draw('jade');
+        if(!ok){
+          if(!rewardedAvailable()){
+            b.label.setText('暂无法增援，可直接出征');
+            b.draw('muted');
+            b.zone.disableInteractive();
+          } else toast(scene,'广告未完成，仍可直接出征');
+          return;
+        }
+        deployment.reinforced=true;
+        showReinforced();
       }}));
+    if(deployment.reinforced) showReinforced();
   } else if(!ad) {
     add(label(scene,W/2,y-148,'从我方城池拖向敌城，松手派兵',27,'#225967',null));
   }
-  if(warning) add(label(scene,W/2,y-90,warning,23,depth?'#ad392c':'#fff3cc',depth?null:ink));
+  if(warning) add(label(scene,W/2,y-90,warning,25,depth?'#ad392c':'#fff3cc',depth?null:ink));
   add(button(scene,W/2,y,512,106,{label:'出征',fontSize:46,variant:'orange',onClick:()=>{
     if (busy) return;
     busy=true;
-    if (!warning) return onStart(bonus);
+    if (!warning) return start();
     const modal=showModal(scene,{
       title:'开始新战役？',tone:'red',depth:450,
       lines:[warning,'之前的战役进度将无法恢复。'],
       buttons:[
         {label:'保留存档',primary:true,onClick:()=>{busy=false;modal.destroy();}},
-        {label:'确认覆盖并出征',variant:'danger',onClick:()=>onStart(bonus)},
+        {label:'确认覆盖并出征',variant:'danger',onClick:start},
       ],
     });
   }}));

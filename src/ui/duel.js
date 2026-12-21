@@ -32,7 +32,8 @@ export function watchInvitations(scene) {
       lines:[
         stageId==='stage4' ? k.name+'国故地 · '+k.home : '带领'+k.name+'国攻破所有敌方都城',
         '从己方城池拖向敌城，松手出兵',
-        '单局比拼用时，主线存档不受影响',
+        '仅比拼用时，单局体验出战国',
+        '主线存档、解锁和刀币保持原样',
       ],
       buttons:[
         {label:'接下战书', primary:true, onClick:()=>{

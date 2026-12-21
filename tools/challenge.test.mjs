@@ -1,16 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { KINGDOMS } from '../src/data/levels.js';
+import { ALL_KINGDOMS } from '../src/data/levels.js';
 import { parseDuel, duelQuery, duelVerdict } from '../src/challenge.js';
 import { createWechatPlatform } from '../src/platforms/wechat.js';
 import { saveCampaign } from '../src/save.js';
 
 test('战书只携带同关同国的整数秒数',()=>{
-  for (const {id:player} of KINGDOMS) {
+  for (const {id:player} of ALL_KINGDOMS) {
     const query=duelQuery({stageId:'stage4',player,seconds:309.99,coins:999});
     assert.deepEqual(parseDuel(query.slice(5)),{stageId:'stage4',player,seconds:309});
   }
-  for(const raw of [null, {}, 'stage5.zhao.19', 'stage1.chu.30', 'stage4.lu.58',
+  for(const raw of [null, {}, 'stage5.zhao.19', 'stage1.chu.30', 'stage3.lu.58',
     'stage4.fake.98','stage4.qin.0','stage4.qin.-10','stage4.qin.120&coins=50','stage3.zhao.500000']) {
     assert.equal(parseDuel(raw),null);
   }

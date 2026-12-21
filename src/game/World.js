@@ -8,6 +8,16 @@ import {
 
 const CLASH_RANGE = 14; // 两支相向部队相距多少像素即交战
 
+function pathTo(prev, from, to) {
+  if (from===to || !(prev[to]>=0)) return null;
+  const path=[to];
+  for(let p=to;p!==from;) {
+    p=prev[p];
+    path.push(p);
+  }
+  return path.reverse();
+}
+
 export class World {
   constructor(level) {
     this.level = level;
@@ -100,7 +110,15 @@ export class World {
     return c.owner === NEUTRAL ? 0 : this.typeOf(c).prod * LEVEL_MULT[c.level].prod;
   }
   capOf(c) { return c.wild ? 25 : Math.round(this.typeOf(c).cap * LEVEL_MULT[c.level].cap); }
-  defOf(c) { return this.typeOf(c).def; }
+  defOf(c) {
+    const t = this.typeOf(c);
+    return t.defPerLevel ? Math.round(10 * (t.def + (c.level - 1) * t.defPerLevel)) / 10 : t.def;
+  }
+  goldOf(c) {
+    if (c.wild || c.owner === NEUTRAL) return 0;
+    const t = this.typeOf(c);
+    return t.goldPerLevel ? Math.round(10 * (t.gold + (c.level - 1) * t.goldPerLevel)) / 10 : t.gold;
+  }
   upgradeCost(c) { return c.level >= MAX_LEVEL ? null : UPGRADE_COST[c.level + 1]; }
   citiesOf(owner) { return this.cities.filter((c) => c.owner === owner); }
 
@@ -123,28 +141,38 @@ export class World {
   }
 
   // 广度优先找路：中途经过的城必须是 owner 自己的，终点任意。
-  findPath(owner, from, to) {
-    if (from === to) return null;
-    const n = this.cities.length;
-    const prev = new Int32Array(n).fill(-1);
-    const seen = new Uint8Array(n);
+  routeTree(owner, from, stop = -1) {
+    const prev = new Int32Array(this.cities.length).fill(-1);
     const queue = [from];
-    seen[from] = 1;
+    prev[from] = from;
     for (let qi = 0; qi < queue.length; qi++) {
       const cur = queue[qi];
       for (const { to: nx } of this.adj[cur]) {
-        if (seen[nx]) continue;
-        seen[nx] = 1;
+        if (prev[nx] !== -1) continue;
         prev[nx] = cur;
-        if (nx === to) {
-          const path = [to];
-          for (let p = cur; p !== -1; p = prev[p]) path.push(p);
-          return path.reverse();
-        }
+        if (nx === stop) return prev;
         if (this.cities[nx].owner === owner) queue.push(nx);
       }
     }
-    return null;
+    return prev;
+  }
+
+  findPath(owner, from, to) {
+    if (from===to) return null;
+    return pathTo(this.routeTree(owner,from,to),from,to);
+  }
+
+  // 拖线高亮一次查出所有目的地。与松手时 canOrder 共用同一条最短路和通行规则。
+  orderPaths(owner, from) {
+    const paths = new Map();
+    if (this.cities[from]?.owner !== owner) return paths;
+    const prev = this.routeTree(owner,from);
+    for (const c of this.cities) {
+      if (c.owner!==owner && !this.canAttack(owner,c)) continue;
+      const path=pathTo(prev,from,c.id);
+      if (path) paths.set(c.id,path);
+    }
+    return paths;
   }
 
   travelTime(path, segment = 0, travelled = 0) {
@@ -273,7 +301,7 @@ export class World {
     return true;
   }
 
-  // free=true：看广告换来的免费火攻（③），不扣金，冷却照算
+  // 兼容旧档已经领取的免费火攻，冷却照算。
   castFire(owner, cityId, free = false) {
     const s = SKILLS.fire;
     const f = this.factions.get(owner);
@@ -386,7 +414,7 @@ export class World {
     }
     for (const c of this.cities) {
       if (c.owner === NEUTRAL && !c.wild) continue;
-      if (!c.wild) this.factions.get(c.owner).gold += this.typeOf(c).gold * dt;
+      if (!c.wild) this.factions.get(c.owner).gold += this.goldOf(c) * dt;
       const cap = this.capOf(c) - this.reserved[c.id];
       if (c.burnUntil > this.time) continue;
       if (c.troops < cap) c.troops = Math.min(cap, c.troops + this.prodOf(c) * dt);

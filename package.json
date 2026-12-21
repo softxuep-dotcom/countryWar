@@ -8,6 +8,7 @@
     "dev": "vite --host 127.0.0.1 --port 8090 --strictPort",
     "build": "vite build",
     "sim": "node tools/sim.mjs",
+    "balance": "node tools/balance.mjs",
     "test": "node --test tools/*.test.mjs",
     "build:wechat": "node tools/build-wechat.mjs",
     "wechat:sim": "node tools/wechat-sim/server.mjs"

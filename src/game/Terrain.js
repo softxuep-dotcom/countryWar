@@ -150,11 +150,12 @@ export function renderRivers(c, rivers, overview) {
 
 // Draw once onto a transparent layer, then reuse when a city changes hands.
 export function terrainDetails(painter) {
-  const {w,h,scale,isLand,scene} = painter;
-  const key = 'terrain-details';
-  if (scene.textures.exists(key)) scene.textures.remove(key);
-  const tex = scene.textures.createCanvas(key,w,h);
-  const c = tex.getContext();
+  const {w,h,scale,isLand} = painter;
+  // 只作为 2D 绘图的输入，不需要 Phaser 纹理、GPU 副本和像素缓存。
+  const canvas=document.createElement('canvas');
+  canvas.width=w;
+  canvas.height=h;
+  const c=canvas.getContext('2d');
   c.scale(1/scale,1/scale);
   let seed = 516;
   const random = () => (seed = Math.imul(1664525,seed)+1013904223 >>> 0) / 4294967296;
@@ -182,5 +183,5 @@ export function terrainDetails(painter) {
     }
     c.restore();
   }
-  return tex.getSourceImage();
+  return canvas;
 }

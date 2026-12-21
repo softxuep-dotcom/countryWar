@@ -106,5 +106,5 @@ console.log(`微信小游戏 v${version} → ${out}`);
 for (const f of entries) console.log(`  ${relative(out, f.path).padEnd(22)} ${(f.bytes / 1000).toFixed(1)} KB`);
 console.log(`  合计 ${(total / 1024 / 1024).toFixed(2)} MiB（上限 4 MiB）`);
 if (!appid) console.log('还没填 AppID：开发者工具里会是游客模式，填 config/wechat.json 的 appid 后再打包。');
-if (!rewarded) console.log('还没填激励视频广告位：①②③⑤⑥ 的看广告按钮不会出现。');
-if (!interstitial) console.log('还没填插屏广告位：④ 局间插屏不会出现。');
+if (!rewarded) console.log('未配置激励视频广告位，隐藏 ① 援军复活、② 开局加兵、⑤ 刀币翻倍、⑥ 府库广告解锁入口。');
+if (!interstitial) console.log('未配置插屏广告位，胜利后返回首页时不展示 ④ 插屏。');

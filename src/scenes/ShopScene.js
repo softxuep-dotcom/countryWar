@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
-import { kingdom,stageById } from '../data/levels.js';
-import { SKINS, FLAGS, lockText, owns } from '../data/cosmetics.js';
-import { loadProfile, updateProfile, loadCleared, unifiedCount } from '../save.js';
+import { ALL_KINGDOMS, KINGDOM_GROUPS, kingdom,stageById } from '../data/levels.js';
+import { SKINS, FLAGS, exclusiveFlagOf, lockText, owns } from '../data/cosmetics.js';
+import { loadProfile, updateProfile, loadCleared, unifiedCount, hasPendingProgress } from '../save.js';
 import { button, toast, showModal, creamPanel } from '../ui/widgets.js';
 import { flagView } from '../ui/cosmetics.js';
 import { header, label, mascot, sparkles, tap, tint } from '../ui/lobbyArt.js';
@@ -10,6 +10,9 @@ import { rewardedAvailable, showRewarded } from '../ui/ads.js';
 import { cue } from '../audio.js';
 
 const FALLBACK = { id: 'zhao', name: '赵', color: 0xe67e22 };
+const flagGroups=KINGDOM_GROUPS.map(({short,nations})=>({
+  name:short, flags:nations.map(k=>exclusiveFlagOf(k.id)),
+}));
 
 // 试穿、装备、消费分开，点格子能自由预览，也能看到距离解锁还差多少。
 export class ShopScene extends Phaser.Scene {
@@ -20,18 +23,17 @@ export class ShopScene extends Phaser.Scene {
     this.back = data?.back || 'Menu';
     this.pick = data?.pick || null;
     this.returnTo = data?.returnTo;
+    this.deployment = data?.deployment;
+    this.sys.settings.data = {};
   }
 
   create() {
-    this.coins=header(this,'府库',()=>this.scene.start(this.back,{pick:this.pick,back:this.returnTo}));
+    this.coins=header(this,'府库',()=>this.scene.start(this.back,{pick:this.pick,back:this.returnTo,deployment:this.deployment}));
     this.animated=!globalThis.window?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const p=loadProfile();
     this.k=kingdom(this.pick) || (this.back==='Stage' ? kingdom(stageById(this.pick).level?.player) : kingdom(p.lastKingdom)) || FALLBACK;
     this.preview={skin:p.skin,flag:p.flag};
-    // 广告位未配置时沿用刀币购买流程。只替换本次展示与结算的价格，不改全局定义及已看次数。
-    const itemForShop=item=>item.ads&&!rewardedAvailable()
-      ? {...item,ads:0,price:item.id==='pottery'?350:250} : item;
-    this.items={skin:SKINS.map(itemForShop),flag:FLAGS.map(itemForShop)};
+    this.refreshItems();
     this.gridObjs=[];
     this.previewObjs=[];
     this.modal=null;
@@ -68,18 +70,41 @@ export class ShopScene extends Phaser.Scene {
       tab.add([name,count]);
       this.tabBtns[key]={x,name,count,zone:tap(this,tab,x,480,316,86,()=>this.setTab(key))};
     }
-    label(this,360,1237,'轻点藏品预览，确认后装备',23);
+    this.footer=label(this,360,1237,'',23);
+    this.input.on('pointerup',p=>{
+      if (this.busy || this.modal || p.wasCanceled) return;
+      const cam=this.cameras.main;
+      const start=cam.getWorldPoint(p.downX,p.downY);
+      const end=cam.getWorldPoint(p.x,p.y);
+      if (start.y<436 || start.y>1198 || start.x<28 || start.x>692) return;
+      const dx=end.x-start.x;
+      if (Math.abs(dx)<84 || Math.abs(dx)<1.6*Math.abs(end.y-start.y)) return;
+      if (this.tab==='flag' && start.y>=946) {
+        this.changeFlagGroup(this.flagGroup+(dx<0?1:-1));
+        return;
+      }
+      const next=dx<0?'flag':'skin';
+      if (next!==this.tab) { cue('tap'); this.setTab(next); }
+    });
     this.setTab(this.tab);
+  }
+
+  refreshItems() {
+    const itemForShop=item=>item.ads && !rewardedAvailable() ? {...item,ads:0,price:item.coinPrice} : item;
+    this.items={skin:SKINS.map(itemForShop),flag:FLAGS.map(itemForShop)};
   }
 
   ctx() {
     const p = loadProfile();
-    return { ...p, cleared: loadCleared(), unified: unifiedCount() };
+    const cleared=loadCleared();
+    return { ...p, cleared, unified: unifiedCount(cleared) };
   }
 
   setTab(tab) {
     if (this.busy || this.modal || (this.tab===tab && this.gridObjs.length)) return;
+    this.__toast?.destroy();
     if (tab !== this.tab) this.preview[this.tab]=loadProfile()[this.tab];
+    if (tab==='flag') this.flagGroup=Math.max(0,flagGroups.findIndex(g=>g.flags.some(f=>f.id===this.preview.flag)));
     this.tab = tab;
     this.renderPreview();
     for (const [k, b] of Object.entries(this.tabBtns)) {
@@ -115,9 +140,8 @@ export class ShopScene extends Phaser.Scene {
         active=missing<=0;
       } else if (item.ads) {
         variant='jade';
-        active=rewardedAvailable();
-        status=active?'解锁进度  '+(ctx.adProgress[item.id]||0)+' / '+item.ads:'暂时没有可看的广告';
-        action='看广告解锁';
+        status='广告 '+(ctx.adProgress[item.id]||0)+' / '+item.ads+'  或  '+item.coinPrice+' 刀币';
+        action='选择解锁方式';
       } else {
         active=false;
         status=item.kingdom?'用'+k.name+'国一统天下后解锁':'用 '+item.unify+' 个不同国家一统天下';
@@ -155,6 +179,8 @@ export class ShopScene extends Phaser.Scene {
     this.highlights = new Map();
     const ctx = this.ctx();
     this.coins.setValue(ctx.coins);
+    this.footer.setText(hasPendingProgress()?'本机存储异常，部分进度仅本次有效':
+      this.tab==='flag'?'用不同国家一统天下，收集专属旗':'左右滑动切换分类，轻点藏品试穿');
     for(const [kind,items] of Object.entries(this.items)) {
       const n=items.filter(item=>owns(kind,item,ctx)).length;
       const {name,count}=this.tabBtns[kind];
@@ -165,12 +191,32 @@ export class ShopScene extends Phaser.Scene {
     const collection=this.items[this.tab].filter(item=>!item.kingdom);
     collection.forEach((item,i)=>this.cell(this.tab,item,ctx,i%3,Math.floor(i/3)));
     if(this.tab==='skin')return;
-    this.gridObjs.push(label(this,360,988,'七国专属旗    '+ctx.unified+' / 7',26,'#234952',null));
-    FLAGS.filter(f=>f.kingdom).forEach((item,i)=>this.smallCell(item,ctx,i));
+    this.gridObjs.push(label(this,57,981,'专属旗  '+ctx.unified+' / '+ALL_KINGDOMS.length,26,'#234952',null).setOrigin(0,.5));
+    for (const [i,group] of flagGroups.entries()) {
+      const x=348+i*127,active=i===this.flagGroup;
+      const tab=this.add.container(x,981);
+      const bg=this.add.graphics();
+      if(active) bg.fillStyle(0x107965).fillRoundedRect(-52,24,104,5,2);
+      tab.add([bg,label(this,0,0,group.name,27,active?'#09695b':'#617371',null)]);
+      this.gridObjs.push(tab,tap(this,tab,x,981,122,74,()=>this.changeFlagGroup(i)));
+    }
+    const flags=flagGroups[this.flagGroup].flags;
+    flags.forEach((item,i)=>this.smallCell(item,ctx,i,flags.length));
+  }
+
+  changeFlagGroup(index) {
+    if (index===this.flagGroup || !flagGroups[index] || this.busy || this.modal) return;
+    this.__toast?.destroy();
+    this.flagGroup=index;
+    const flags=flagGroups[index].flags;
+    const equipped=loadProfile().flag;
+    this.preview.flag=(flags.find(f=>f.id===equipped) || flags[0]).id;
+    this.renderPreview();
+    this.renderGrid();
   }
 
   cell(kind,item,ctx,col,row) {
-    const x=154+206*col,y=647+209*row;
+    const x=154+206*col,y=kind==='flag'?640+203*row:647+209*row;
     const owned=owns(kind,item,ctx);
     const equipped=ctx[kind]===item.id;
     const tile=this.add.container(x,y);
@@ -191,37 +237,48 @@ export class ShopScene extends Phaser.Scene {
     const sample=kind==='skin' ? mascot(this,0,-27,40,this.k,{skin:item.id})
       : flagView(this,-31,11,item.shape==='long'?58:67,tint(this.k),item.id,this.k.name);
     const price=!owned && item.price;
-    const status=equipped?'已装备':owned?'已拥有':price?String(price):lockText(item,ctx);
+    const status=equipped?'已装备':owned?'已拥有':price?String(price):item.ads?'刀币或广告':lockText(item,ctx);
     tile.add([g,highlight,sample,seal,label(this,0,35,item.name,26,rare?'#ffe49d':'#183b47',null),
       label(this,price?15:0,69,status,22,rare?'#fff4dd':owned?'#0d705e':'#87521f',null)]);
     if(price)tile.add(this.add.image(-24,69,'royal-items',4).setDisplaySize(29,29));
     this.gridObjs.push(tile,tap(this,tile,x,y,192,196,()=>this.onTap(kind,item)));
   }
 
-  smallCell(item,ctx,i) {
-    const x=96+i*88,y=1090;
+  smallCell(item,ctx,i,count) {
+    const x=360+(i-(count-1)/2)*616/count,y=1090;
+    const width=616/count-8;
     const k=kingdom(item.kingdom),owned=owns('flag',item,ctx);
     const tile=this.add.container(x,y);
     const g=this.add.graphics();
-    g.fillStyle(owned?0xd9eee0:0xf3e9d4).fillRoundedRect(-40,-62,80,126,16);
+    g.fillStyle(owned?0xd9eee0:0xf3e9d4).fillRoundedRect(-width/2,-62,width,126,16);
     const highlight=this.add.graphics().setVisible(this.preview.flag===item.id);
-    highlight.lineStyle(4,0x107965).strokeRoundedRect(-40,-62,80,126,16);
+    highlight.lineStyle(4,0x107965).strokeRoundedRect(-width/2,-62,width,126,16);
     this.highlights.set(item.id,highlight);
     if(ctx.flag===item.id)checkMark(g,27,-52,12);
     else if(owned)g.fillStyle(0x107965).fillCircle(26,-49,5);
-    tile.add([g,highlight,flagView(this,-25,20,52,tint(k),item.id,k.name),
+    tile.add([g,highlight,flagView(this,-25,20,item.shape==='long'?47:52,tint(k),item.id,k.name),
       label(this,0,42,k.name,24,owned?'#0d705e':'#344f58',null)]);
-    this.gridObjs.push(tile,tap(this,tile,x,y,80,126,()=>this.onTap('flag',item)));
+    this.gridObjs.push(tile,tap(this,tile,x,y,width,126,()=>this.onTap('flag',item)));
   }
 
   equip(kind, item, price=0) {
+    let insufficient=false;
     updateProfile(p=>{
-      if(price) {
+      const list=p[kind==='skin'?'skins':'flags'];
+      // 确认框停留期间，另一窗口可能已消费余额或购买了同一件商品。
+      if(price && !list.includes(item.id)) {
+        if (p.coins<price) { insufficient=true; return; }
         p.coins -= price;
-        p[kind==='skin'?'skins':'flags'].push(item.id);
+        list.push(item.id);
       }
       p[kind]=item.id;
     });
+    if (insufficient) {
+      this.renderPreview();
+      this.renderGrid();
+      toast(this,'刀币余额已更新，本次未扣款');
+      return false;
+    }
     if(loadProfile()[kind]!==item.id) {
       toast(this,'保存失败，请检查本机存储空间');
       return false;
@@ -235,6 +292,7 @@ export class ShopScene extends Phaser.Scene {
 
   onTap(kind, item) {
     if (this.modal || this.busy) return;
+    this.__toast?.destroy();
     if(this.preview[kind]===item.id)return;
     // 试穿只切换两格的选中态，不重复创建整页的文字纹理与触摸区域。
     this.highlights.get(this.preview[kind])?.setVisible(false);
@@ -269,20 +327,55 @@ export class ShopScene extends Phaser.Scene {
       return;
     }
     if (item.ads) {
-      if (!rewardedAvailable()) { toast(this, '暂时没有可看的广告'); return; }
-      this.busy = true;
-      const ok = await showRewarded(this, 'shop');
-      this.busy = false;
-      if (!ok) { toast(this, '没看完广告，不计进度'); return; }
-      const p = updateProfile((q) => {
-        q.adProgress[item.id] = (q.adProgress[item.id] || 0) + 1;
-        if (q.adProgress[item.id] >= item.ads) q[listKey].push(item.id);
+      const close=()=>{ this.modal.destroy(); this.modal=null; };
+      const buttons=[
+        { label:'购买并装备 · '+item.coinPrice+' 刀币',primary:true,onClick:()=>{
+          close();
+          if(this.equip(kind,item,item.coinPrice)) toast(this,'已装备 '+item.name);
+        }},
+        ['取消',close],
+      ];
+      if (ctx.coins<item.coinPrice) buttons.shift();
+      if (rewardedAvailable()) buttons.splice(-1,0,{label:'观看一次广告',ad:true,onClick:()=>{
+        close();
+        this.watchForItem(kind,item,listKey);
+      }});
+      this.modal=showModal(this,{
+        title:item.name,
+        lines:[ctx.coins<item.coinPrice?'购买还差 '+(item.coinPrice-ctx.coins)+' 刀币':'购买后剩余 '+(ctx.coins-item.coinPrice)+' 刀币',
+          rewardedAvailable()?'再看 '+(item.ads-(ctx.adProgress[item.id]||0))+' 次广告也可解锁':'广告暂时不可用'],
+        buttons,
       });
-      if (p[listKey].includes(item.id)) {
-        if(this.equip(kind, item)) toast(this, `解锁：${item.name}`);
+    }
+  }
+
+  async watchForItem(kind,item,listKey) {
+    if (this.busy) return;
+    const items = this.items;
+    this.busy = true;
+    if (this.deployment) this.deployment.rewardedThisGame=true;
+    const ok = await showRewarded(this, 'shop');
+    if (!this.scene.isActive() || this.items!==items) return;
+    this.busy = false;
+    if (!ok) {
+      if (!rewardedAvailable()) {
+        this.refreshItems();
+        this.renderPreview();
+        this.renderGrid();
       }
-      else { this.renderPreview(); this.renderGrid(); toast(this, `${item.name}：看广告 ${p.adProgress[item.id]}/${item.ads}`); }
+      toast(this,'广告未完成，已保留原进度');
       return;
+    }
+    const p = updateProfile((q) => {
+      q.adProgress[item.id] = Math.min(item.ads,(q.adProgress[item.id] || 0) + 1);
+      if (q.adProgress[item.id] >= item.ads && !q[listKey].includes(item.id)) q[listKey].push(item.id);
+    });
+    if (p[listKey].includes(item.id)) {
+      if(this.equip(kind, item)) toast(this, '已解锁 '+item.name);
+    } else {
+      this.renderPreview();
+      this.renderGrid();
+      toast(this, `${item.name} · 广告进度 ${p.adProgress[item.id]}/${item.ads}`);
     }
   }
 }

@@ -19,31 +19,83 @@ const isCount = value => Number.isSafeInteger(value) && value >= 0;
 const counts = value => isRecord(value)
   ? Object.fromEntries(Object.entries(value).filter(([, n]) => isCount(n))) : {};
 
-// 损坏的记录可能仍然是合法 JSON。只在读取时降级，不主动覆盖原档。
+// 局外进度每项只保留一份原文和一份待写数据。用字符串隔开调用者后续的对象修改。
+// null 表示确认没有旧档，undefined 表示未能读取，不能把默认档写回去。
+const originals = new Map();
+const pending = new Map();
+
+export function hasPendingProgress() {
+  return pending.size > 0;
+}
+
 function read(key, fallback = {}) {
+  let raw = pending.get(key);
+  if (raw === undefined) {
+    try {
+      raw = globalThis.localStorage.getItem(key) ?? null;
+    } catch {
+      raw = originals.get(key);
+    }
+  }
   try {
-    const raw = globalThis.localStorage?.getItem(key);
-    const value = raw ? JSON.parse(raw) : null;
-    const valid = Array.isArray(fallback) ? Array.isArray(value) : isRecord(value);
-    return valid ? value : fallback;
-  } catch {
-    return fallback;
+    const value = raw == null ? fallback : JSON.parse(raw);
+    if (raw == null || (Array.isArray(fallback) ? Array.isArray(value) : isRecord(value))) {
+      if (!pending.has(key)) originals.set(key, raw);
+      return value;
+    }
+  } catch { /* 损坏的原文也要保留，不能用空进度覆盖。 */ }
+  originals.delete(key);
+  return fallback;
+}
+
+// 仅在有写操作时重试。若别的窗口已经改过原档，保留两端各自的进度。
+function flushPending() {
+  for (const [key, raw] of pending) {
+    const base = originals.get(key);
+    if (base === undefined) continue;
+    try {
+      const store = globalThis.localStorage;
+      const current = store.getItem(key) ?? null;
+      if (current !== raw) {
+        if (current !== base) continue;
+        store.setItem(key, raw);
+        if (store.getItem(key) !== raw) continue;
+      }
+      originals.set(key, raw);
+      pending.delete(key);
+    } catch { /* 禁用存储或空间不足时，仍可在本次会话中继续积累。 */ }
   }
 }
 
 function write(key, value) {
   try {
-    if (!globalThis.localStorage) return false;
-    if (value === null) globalThis.localStorage.removeItem(key);
-    else globalThis.localStorage.setItem(key, JSON.stringify(value));
-    return true;
+    pending.set(key, JSON.stringify(value));
+    flushPending();
+    return !pending.has(key);
+  } catch {
+    return false;
+  }
+}
+
+function remove(key) {
+  try {
+    const store = globalThis.localStorage;
+    if (store.getItem(key) == null) return true;
+    store.removeItem(key);
+    return store.getItem(key) == null;
   } catch {
     return false;
   }
 }
 
 export function clearAll() {
-  for (const k of ALL_KEYS) write(k, null);
+  for (const key of ALL_KEYS) {
+    if (!remove(key)) return false;
+    originals.delete(key);
+    pending.delete(key);
+  }
+  campaignUnreadable = false;
+  return true;
 }
 
 // ---------- 通关记录与解锁 ----------
@@ -70,21 +122,26 @@ export function unlockAllStages() {
 }
 
 // 一统过几个不同的国
-export function unifiedCount() {
-  return [...loadCleared()].filter((id) => id.startsWith('unify:')).length;
+export function unifiedCount(cleared = loadCleared()) {
+  return [...cleared].filter(id => id.startsWith('unify:') && kingdom(id.slice(6))).length;
+}
+
+export function isKingdomUnlocked(id, cleared = loadCleared()) {
+  const k = kingdom(id);
+  return !!k && (!k.unlockAt || cleared.has('unify:' + id) || unifiedCount(cleared) >= k.unlockAt);
 }
 
 // 闯关解锁：1 关常开 -> 通关 1 开 2 -> 通关 2 开 3 -> 通关 3（或旧版已有一统记录）开 4
 export function isStageUnlocked(stageId, cleared = loadCleared()) {
   if (stageId === 'stage1') return true;
-  if (stageId === 'stage2') return cleared.has('stage1') || cleared.has('tutorial') || unifiedCount() > 0;
-  if (stageId === 'stage3') return cleared.has('stage2') || unifiedCount() > 0;
-  if (stageId === 'stage4') return cleared.has('stage3') || unifiedCount() > 0;
+  if (stageId === 'stage2') return cleared.has('stage1') || cleared.has('tutorial') || unifiedCount(cleared) > 0;
+  if (stageId === 'stage3') return cleared.has('stage2') || unifiedCount(cleared) > 0;
+  if (stageId === 'stage4') return cleared.has('stage3') || unifiedCount(cleared) > 0;
   return false;
 }
 
 export function isStageCleared(stageId, cleared = loadCleared()) {
-  if (stageId === 'stage4') return unifiedCount() > 0;
+  if (stageId === 'stage4') return unifiedCount(cleared) > 0;
   return cleared.has(stageId);
 }
 
@@ -118,9 +175,20 @@ export function recordBestTime(stageId, seconds) {
 
 // ---------- 战役存档（占城、每 10 个游戏秒及切后台时保存） ----------
 
+// 战役不暂存。败局重试必须回到真正落盘的快照，不能把读失败当作新的空槽。
+let campaignUnreadable = false;
+
 // 旧版只有一统战役，没有 stageId。地图和行军数据交给 World.restore 校验。
 export function loadCampaign() {
-  const c = read(CAMPAIGN_KEY, null);
+  let c;
+  try {
+    const raw = globalThis.localStorage.getItem(CAMPAIGN_KEY);
+    c = raw == null ? null : JSON.parse(raw);
+    campaignUnreadable = false;
+  } catch {
+    campaignUnreadable = true;
+    return null;
+  }
   if (!c || !kingdom(c.player) || !isRecord(c.snap)) return null;
   const stageId = c.stageId ?? 'stage4';
   if (stageId !== 'stage4' && !(stageId === 'stage3' && c.player === stageById(stageId).level.player)) return null;
@@ -128,19 +196,37 @@ export function loadCampaign() {
   return { ...c, stageId, coins: isCount(c.coins) ? c.coins : 0 };
 }
 
+function writeCampaign(value) {
+  try {
+    const store = globalThis.localStorage;
+    if (store.getItem(CAMPAIGN_KEY) != null && campaignUnreadable) return false;
+    const raw = JSON.stringify(value);
+    store.setItem(CAMPAIGN_KEY, raw);
+    if (store.getItem(CAMPAIGN_KEY) !== raw) return false;
+    campaignUnreadable = false;
+    flushPending();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function saveCampaign(player, snap, fallen = null, coins = 0, stageId = 'stage4') {
-  return write(CAMPAIGN_KEY, { stageId, player, snap, fallen, coins, savedAt: Date.now() });
+  return writeCampaign({ stageId, player, snap, fallen, coins, savedAt: Date.now() });
 }
 
 // 标记最后一份可继续的存档，保留败局之前的战场与存档时间。
 export function markCampaignDefeated(stageId, player) {
   const campaign = loadCampaign();
   if (!campaign || campaign.stageId !== stageId || campaign.player !== player) return false;
-  return write(CAMPAIGN_KEY, { ...campaign, defeated: true });
+  return writeCampaign({ ...campaign, defeated: true });
 }
 
 export function clearCampaign() {
-  write(CAMPAIGN_KEY, null);
+  // 通关后移除战役快照可能正好给本局奖励腾出空间。
+  if (campaignUnreadable || !remove(CAMPAIGN_KEY)) return false;
+  flushPending();
+  return true;
 }
 
 // ---------- 局外数据 ----------

@@ -1,26 +1,51 @@
 import { historicalMap, MINOR_STATES, expandedMap, EXTRA_STATES } from './historicalMap.js';
 // 关卡与地图数据。
-// v0.4 闯关制：从 2 国打到 7 国，玩法和地图尺寸逐关递进。
+// 闯关制：从 2 国打到 18 国，玩法和地图尺寸逐关递进。
 // - 第 1 关 赵灭中山（2 国，8 城，一屏 720×1280）：教拖线出兵、攻城、灭都即胜
 // - 第 2 关 三家分晋（3 国，12 城，一屏 720×1280）：教点城升级、三方混战
 // - 第 3 关 中原逐鹿（5 国，20 城，1.5 倍大地图 1080×1460）：教火攻、大地图拖动缩放、灭国存档
-// - 第 4 关 列国争霸（7 国，34 城，2 倍大地图 1440×1940）：自选老家对应之国，一统得专属旗
+// - 第 4 关 列国争霸（18 国，51 城，1440×1940）：七雄起步，逐渐开放诸侯
 
 export const KINGDOMS = [
   { id: 'qin', name: '秦', color: 0x34495e, home: '陕西 · 甘肃', difficulty: '易', ai: { preset: 'normal', margin: 1.2 } },
   { id: 'chu', name: '楚', color: 0xc0392b, home: '湖北 · 湖南 · 安徽 · 江浙', difficulty: '易', ai: { preset: 'normal', margin: 1.2, useFire: true } },
   { id: 'yan', name: '燕', color: 0x16a085, home: '北京 · 天津 · 河北北部 · 辽宁', difficulty: '易', ai: { preset: 'normal', minAttack: 14 } },
   { id: 'zhao', name: '赵', color: 0xe67e22, home: '河北南部 · 山西', difficulty: '中', ai: { preset: 'normal' } },
-  { id: 'qi', name: '齐', color: 0x2e86c1, home: '山东', difficulty: '难', ai: { preset: 'normal', econ: 0.7 } },
+  { id: 'qi', name: '齐', color: 0x2e86c1, home: '山东', difficulty: '中', ai: { preset: 'normal', econ: 0.7 } },
   { id: 'wei', name: '魏', color: 0x8e44ad, home: '河南北部 · 山西南部', difficulty: '难', ai: { preset: 'normal' } },
-  { id: 'han', name: '韩', color: 0x27ae60, home: '河南中西部', difficulty: '极难', ai: { preset: 'normal', minAttack: 12 } },
+  { id: 'han', name: '韩', color: 0x27ae60, home: '河南中西部', difficulty: '中', ai: { preset: 'normal', minAttack: 12 } },
+];
+
+// 仅影响选国与玩家开局。AI 的势力顺序和强度独立于解锁进度。
+const campaigns = [
+  ['song', 1, '豫东 · 徐北', '难', '守商丘，取滕邹'],
+  ['ba', 1, '重庆 · 川东', '难', '守鱼复，西取成都'],
+  ['shu', 1, '四川西部', '易', '固葭萌，东出江州'],
+  ['yue', 2, '浙江 · 苏南', '易', '守吴仓，夺故鄣关'],
+  ['yiqu', 2, '陇东 · 陕北', '难', '据上郡，威胁咸阳'],
+  ['lu', 2, '山东中南部', '难', '火攻临淄，抢占齐都'],
+  ['zhongshan', 3, '河北中部', '极难', '火攻邯郸，八成兵突袭'],
+  ['wey', 3, '豫北 · 鲁西', '极难', '火攻大梁，先破魏都'],
+  ['zhou', 3, '河南西部', '极难', '火攻新郑，先破韩都'],
+  ['zou', 4, '山东南部', '难', '火攻滕都，向南突围'],
+  ['teng', 4, '山东南部', '中', '先取邹，再攻彭城'],
+];
+const rivals = [...MINOR_STATES, ...EXTRA_STATES];
+export const OTHER_KINGDOMS = campaigns.map(([id, unlockAt, home, difficulty, strategy]) => ({
+  ...rivals.find(k => k.id === id), unlockAt, home, difficulty, strategy,
+}));
+export const ALL_KINGDOMS = [...KINGDOMS, ...OTHER_KINGDOMS];
+export const KINGDOM_GROUPS = [
+  {title:'战国七雄',short:'七雄',nations:KINGDOMS},
+  {title:'诸侯六国',short:'诸侯',nations:OTHER_KINGDOMS.filter(k=>k.unlockAt<=2)},
+  {title:'孤城五国',short:'孤城',nations:OTHER_KINGDOMS.filter(k=>k.unlockAt>2)},
 ];
 
 // 玩家都城额外的开局兵力，让小国也有一战之力
 export const PLAYER_CAPITAL_BONUS = 8;
 
 export function kingdom(id) {
-  return KINGDOMS.find((k) => k.id === id);
+  return ALL_KINGDOMS.find((k) => k.id === id);
 }
 
 // ---------- 第 1 关：赵灭中山（2 国 · 8 城 · 一屏） ----------
@@ -66,9 +91,9 @@ const STAGE1 = {
     ['jingxing', 'lingshou'], ['dai', 'lingshou'], ['quyang', 'lingshou'],
   ],
   hints: [
-    { kind: 'drag', path: ['handan','bairen'], text: '从橙色都城拖到灰色城池' },
-    { kind: 'link', path: ['jinyang','handan','bairen','quyang'], text: '一笔连过三座橙城，合攻敌城' },
-    { kind: 'toast', text: '攻下戴王冠的中山国都城，就能获胜' },
+    { kind: 'drag', path: ['handan','bairen'], text: '从橙色都城拖到亮圈，松手出兵' },
+    { kind: 'link', path: ['jinyang','handan','bairen','quyang'], text: '一笔连过三座橙城，合攻曲阳' },
+    { kind: 'goal', city:'lingshou', text: '攻下中山国都城灵寿，即可获胜' },
   ],
 };
 
@@ -300,17 +325,28 @@ const UNIFY_MAP = {
   ],
 };
 
-// 生成第 4 关“列国争霸”：playerId 由玩家控制，其余六国由 AI 控制。
+// 旧的 34 城和 36 城存档仍用当时的地图及国家顺序。
 const ATLAS = historicalMap(UNIFY_MAP);
 const EXPANDED = expandedMap(ATLAS);
 
 export function buildUnifyLevel(playerId, legacy = false, originalAtlas = false) {
   const map = legacy ? UNIFY_MAP : originalAtlas ? ATLAS : EXPANDED;
-  const me = kingdom(playerId);
+  const available = legacy ? KINGDOMS : [...KINGDOMS, ...(originalAtlas ? MINOR_STATES : rivals)];
+  const me = available.find(k => k.id === playerId);
   if (!me) throw new Error(`unknown kingdom ${playerId}`);
-  const ordered = [me, ...KINGDOMS.filter((k) => k.id !== playerId)];
-  if (!legacy) ordered.push(...MINOR_STATES);
-  if (map === EXPANDED) ordered.push(...EXTRA_STATES);
+  const ordered = [me, ...available.filter(k => k.id !== playerId)];
+  const loneCapital = map === EXPANDED && map.cities.filter(c => c.owner === playerId).length === 1;
+  // 魏和被包围的单城势力开局可选升级或火攻，巴在东西夹击下补守军。
+  let reserves = PLAYER_CAPITAL_BONUS, startGold = 25;
+  if (loneCapital) {
+    reserves += 10;
+    startGold = playerId==='teng' ? 30 : 35;
+  } else if (map === EXPANDED && playerId==='wei') {
+    reserves += 6;
+    startGold = 35;
+  } else if (map === EXPANDED && playerId==='ba') {
+    reserves += 10;
+  }
   return {
     id: 'unify',
     stageId: 'stage4',
@@ -321,12 +357,12 @@ export function buildUnifyLevel(playerId, legacy = false, originalAtlas = false)
     mapSize: map.mapSize,
     scrollable: true,
     features: { upgrade: true, fire: true, save: true, ads: true },
-    startGold: 25,
+    startGold,
     aiStartGold: 15,
     factions: ordered.map((k) => ({ id: k.id, name: k.name, color: k.color, ai: k.id === playerId ? undefined : k.ai })),
     land: map.land,
     cities: map.cities.map((c) => (c.owner === playerId && c.type === 'capital'
-      ? { ...c, troops: c.troops + PLAYER_CAPITAL_BONUS } : { ...c })),
+      ? { ...c, troops: c.troops + reserves } : { ...c })),
     roads: map.roads,
     hints: [{ kind: 'toast', text: '攻下敌都即可灭国，点左上头像回防' }],
   };
@@ -367,7 +403,7 @@ export const STAGES = [
     mapDesc: '1.5 倍大地图 · 可拖动缩放',
     unlockHint: '通关第2关解锁',
     newFeature: '火攻 · 空地拖动与双指缩放 · 灭国存档',
-    nextUnlockDesc: '选你老家对应的国 · 一统七国各得专属旗',
+    nextUnlockDesc: '七雄任选 · 每用一国一统可得专属旗',
     factions: STAGE3.factions,
     level: STAGE3,
   },
@@ -378,7 +414,7 @@ export const STAGES = [
     tag: '18国 · 大地图',
     mapDesc: '2 倍大地图 · 51 座城池',
     unlockHint: '通关第3关解锁',
-    newFeature: '选你老家对应的国 · 一统该国得专属旗',
+    newFeature: '从七雄起步 · 用不同国家一统解锁诸侯',
     nextUnlockDesc: '',
     factions: [...KINGDOMS, ...MINOR_STATES, ...EXTRA_STATES],
     level: null, // 选国后由 buildUnifyLevel 生成
